@@ -36,7 +36,7 @@ int         theme_variant(void);                    /* 0 dark, 1 light (the acti
 int         theme_outdoor(void);                    /* 1 = Outdoor mode (light variant + full backlight) this run */
 /* Built-in colour presets (cfg "theme_preset"): 0 = Default, then the generated ones (theme_presets.inc). Each has an
  * explicit dark and light palette; Appearance / Outdoor pick which of the two is active. */
-#define THEME_PRESET_COUNT 8
+#define THEME_PRESET_COUNT 9
 extern const char *const theme_preset_names[THEME_PRESET_COUNT];
 int         theme_preset(void);                     /* the active preset index (THEME_PRESET_CUSTOM = the saved one) */
 #define THEME_PRESET_CUSTOM 100                     /* cfg theme_preset value: use /usr/data/diskos-custom-theme.json */
@@ -100,6 +100,7 @@ void        theme_screen_solid(lv_obj_t *root);    /* this screen is plain canva
 const lv_font_t *theme_font_base(int px);          /* Montserrat 14/16/18/20: the symbol-carrying base of the
                                                     * international/CJK fallback chains (never themed) */
 lv_color_t  theme_color(theme_color_role_t role);
+lv_color_t  theme_tint(lv_color_t over, lv_color_t base, uint8_t amount);   /* mix `over` into `base` (0..255): cover-tinted surfaces */
 lv_color_t  theme_color_from_rgb(uint32_t rgb);     /* runtime colours: album accent, user-picked RGB */
 lv_color_t  theme_on_color(lv_color_t bg);          /* readable text on a fill of bg (ON_ACCENT, else black/white) */
 lv_color_t  theme_accent_from_rgb(uint32_t rgb);    /* an album/user ACCENT made readable on this variant's surfaces */

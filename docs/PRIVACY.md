@@ -72,3 +72,10 @@ behaviours are inherited from the stock firmware and are outside diskOS's code. 
 
 Report anything that looks like unexpected data leaving the device via the process in
 [`SECURITY.md`](../SECURITY.md).
+
+## Listening log
+
+The interface keeps a local record of what you listen to in `/usr/data/plays.log`: when each song started, how long you
+listened, and whether you played it through or skipped it, with artist, title, album and file path. It never leaves the
+Disc unless you copy it off yourself. Audiobooks are not logged. It is trimmed automatically at about 3 MB. Set
+`playlog=0` in `/usr/data/diskos.conf` to stop logging; delete the file to erase it.

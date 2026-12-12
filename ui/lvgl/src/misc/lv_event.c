@@ -65,10 +65,11 @@ lv_result_t lv_event_send(lv_event_list_t * list, lv_event_t * e, bool preproces
     if(list == NULL) return LV_RESULT_OK;
 
     uint32_t i = 0;
-    lv_event_dsc_t ** dsc = lv_array_front(list);
-    uint32_t size = lv_array_size(list);
-    for(i = 0; i < size; i++) {
-        if(dsc[i]->cb == NULL) continue;
+    /* project HOME patch: a handler may add or remove handlers on this same object while we dispatch (a menu that rebuilds itself does).
+     * The array can then shrink or move, so its address and size are read again at every step, never kept from before the loop. */
+    for(i = 0; i < lv_array_size(list); i++) {
+        lv_event_dsc_t ** dsc = lv_array_front(list);
+        if(dsc == NULL || dsc[i] == NULL || dsc[i]->cb == NULL) continue;
         bool is_preprocessed = (dsc[i]->filter & LV_EVENT_PREPROCESS) != 0;
         if(is_preprocessed != preprocess) continue;
         lv_event_code_t filter = dsc[i]->filter & ~LV_EVENT_PREPROCESS;

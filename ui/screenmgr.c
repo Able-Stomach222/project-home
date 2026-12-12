@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 /* Copyright (C) 2026 diskOS contributors */
 #include "screens.h"
+#include "ui2.h"
 #include "device_names_ui.h"
 #include "theme.h"
 #include "theme_kit.h"
@@ -53,7 +54,7 @@ static const unsigned char s_figure[SCR_COUNT] = {
     [SCR_WIFI] = 28, [SCR_WIFI_INFO] = 29, [SCR_BT] = 30,
     [SCR_BT_INFO] = 31, [SCR_WORKMODE] = 32, [SCR_LASTFM] = 33,
     [SCR_DEBUG] = 34, [SCR_CASTPICK] = 40, [SCR_CUSTOM_PICKER] = 35, [SCR_CUSTOM_PAGE] = 36,
-    [SCR_CUSTOM_OVERLAYS] = 37, [SCR_CUSTOM_FONT] = 38, [SCR_CUSTOM_PREVIEW] = 39, [SCR_DEVICE_NAMES] = 41,
+    [SCR_CUSTOM_OVERLAYS] = 37, [SCR_CUSTOM_FONT] = 38, [SCR_CUSTOM_PREVIEW] = 39, [SCR_DEVICE_NAMES] = 41, [SCR_U2HUB] = 42, [SCR_U2NOW] = 43, [SCR_U2ALBUM] = 44, [SCR_U2ARTIST] = 45, [SCR_U2QUEUE] = 46, [SCR_U2DEBUG] = 47, [SCR_U2GENRES] = 48, [SCR_U2GENRE] = 49, [SCR_U2ALIST] = 52, [SCR_U2USB] = 50, [SCR_U2THEMES] = 51,
 };
 int screen_figure_number(int which){
     return which >= 0 && which < SCR_COUNT ? s_figure[which] : 0;
@@ -85,9 +86,17 @@ static lv_obj_t *screen_make_root(lv_obj_t *parent)
 
 /* Reset a root to its rest state (x=0, full opacity, 100% scale) - used by the up-front cleanup and
  * the completion callbacks so a screen left mid-zoom by an interrupt is always normalized. */
+int g_u2_queue_instant;   /* set by ui2 after its own pull-up animation: the queue screen then appears without sliding in again */
+static void vslide_exec(void *o, int32_t v){ lv_obj_set_y((lv_obj_t *)o, v); }
+static void vslide(lv_obj_t *o, int from, int to, uint32_t ms, lv_anim_completed_cb_t done)
+{
+    lv_anim_t a; lv_anim_init(&a); lv_anim_set_var(&a, o); lv_anim_set_exec_cb(&a, vslide_exec);
+    lv_anim_set_values(&a, from, to); lv_anim_set_duration(&a, ms); lv_anim_set_path_cb(&a, lv_anim_path_ease_out);
+    lv_anim_set_completed_cb(&a, done); lv_anim_start(&a);
+}
 static void root_rest(lv_obj_t *o)
 {
-    lv_obj_set_x(o, 0);
+    lv_obj_set_x(o, 0); lv_obj_set_y(o, 0);
     lv_obj_set_style_opa(o, LV_OPA_COVER, 0);
     lv_obj_set_style_transform_scale_x(o, 256, 0);
     lv_obj_set_style_transform_scale_y(o, 256, 0);
@@ -151,6 +160,7 @@ static void anim_done_push(lv_anim_t *a)
 /* Slide between screens. dir = +1 push (new from right), -1 pop (new from left). */
 static void transition(int from, int to, int dir)
 {
+    u2_queue_close_now();   /* the ui2 queue is an overlay: any screen change takes it away first */
     lv_obj_t *nw = (to >= 0 && to < SCR_COUNT) ? s_roots[to] : NULL;
     lv_obj_t *od = (from >= 0 && from < SCR_COUNT) ? s_roots[from] : NULL;
 
@@ -217,6 +227,24 @@ static void transition(int from, int to, int dir)
      * navigation - show/hide instantly. */
     if (to == SCR_SAVER || from == SCR_SAVER) { show_raw(to); return; }
     if (to == SCR_QUICK || from == SCR_QUICK) { show_raw(to); return; }
+    /* the ui2 queue is a sheet over whatever it was opened from: it rises from the bottom, and goes back down the same way, with the
+     * screen underneath staying put. (A pull-up gesture has already raised it by hand: g_u2_queue_instant skips the second animation.) */
+    if (to == SCR_U2QUEUE || from == SCR_U2QUEUE) {
+        if (g_u2_queue_instant && to == SCR_U2QUEUE) { g_u2_queue_instant = 0; show_raw(to); return; }
+        g_u2_queue_instant = 0;
+        if (to == SCR_U2QUEUE) {
+            if (od) { lv_obj_set_x(od, 0); lv_obj_clear_flag(od, LV_OBJ_FLAG_HIDDEN); }
+            lv_obj_set_y(nw, SCR_W); lv_obj_clear_flag(nw, LV_OBJ_FLAG_HIDDEN); lv_obj_move_foreground(nw);
+            s_push_hide = (od && from != to) ? from : -1;
+            vslide(nw, SCR_W, 0, PUSH_MS, anim_done_push);
+        } else {
+            lv_obj_set_x(nw, 0); lv_obj_set_y(nw, 0); lv_obj_clear_flag(nw, LV_OBJ_FLAG_HIDDEN);
+            if (od) { lv_obj_set_y(od, 0); lv_obj_clear_flag(od, LV_OBJ_FLAG_HIDDEN); lv_obj_move_foreground(od); vslide(od, 0, SCR_W, POP_MS, anim_done_hide); }
+            else lv_obj_move_foreground(nw);
+        }
+        ui_np_title_scroll(ui_screen_backlight_on());
+        return;
+    }
 
     /* ---- UNIFIED push/pop - ONE motion language for the whole UI ----------------------------
      * The top screen SLIDES horizontally over a STATIC screen beneath (a blit - the only smooth
@@ -264,6 +292,7 @@ static void transition(int from, int to, int dir)
 void screen_show(int which)
 {
     if (which < 0 || which >= SCR_COUNT) return;
+    if (which == SCR_NOWPLAYING && u2dev_enabled()) which = SCR_U2NOW;   /* ui2 Now Playing; touch /usr/data/ui2_off to get the stock one */
     int from = s_current;
     if (which != s_current) {
         int cap = (int)(sizeof(s_stack)/sizeof(s_stack[0]));
@@ -275,6 +304,14 @@ void screen_show(int which)
         s_stack[s_sp++] = s_current;
     }
     s_current = which;
+    if(which == SCR_HOME || which == SCR_U2HUB || which == SCR_U2NOW || which == SCR_U2GENRES || which == SCR_U2USB || which == SCR_U2THEMES) u2dev_refresh(which);
+    if(which == SCR_HOME && !u2dev_enabled()) homewheel_refresh();
+    switch(which){   /* the cover-colour background on the list/menu screens (not Home / Now Playing / savers / Debug) */
+        case SCR_LIBRARY: case SCR_SEARCH: case SCR_PLPICK:
+        case SCR_PLVIEW: case SCR_FOLDER: case SCR_APPS: case SCR_QUICK: case SCR_EQ: case SCR_SONGINFO:
+            ui_tint_root(s_roots[which]); break;
+        default: break;
+    }
     transition(from, which, +1);
 }
 
@@ -426,6 +463,17 @@ void screens_init(void)
     s_roots[SCR_CUSTOM_FONT] = screen_make_root(parent);
     s_roots[SCR_CUSTOM_PREVIEW] = screen_make_root(parent);
     s_roots[SCR_DEVICE_NAMES] = screen_make_root(parent);
+    s_roots[SCR_U2HUB] = screen_make_root(parent);
+    s_roots[SCR_U2NOW] = screen_make_root(parent);
+    s_roots[SCR_U2ALBUM] = screen_make_root(parent);
+    s_roots[SCR_U2ARTIST] = screen_make_root(parent);
+    s_roots[SCR_U2QUEUE] = screen_make_root(parent);
+    s_roots[SCR_U2DEBUG] = screen_make_root(parent);
+    s_roots[SCR_U2GENRES] = screen_make_root(parent);
+    s_roots[SCR_U2GENRE] = screen_make_root(parent);
+    s_roots[SCR_U2ALIST] = screen_make_root(parent);
+    s_roots[SCR_U2USB] = screen_make_root(parent);
+    s_roots[SCR_U2THEMES] = screen_make_root(parent);
 
     /* depth scrim: a full-screen translucent-black overlay, created LAST so it sits above the
      * roots in sibling order; re-parented in z during a transition to dim the screen beneath the
@@ -442,6 +490,17 @@ void screens_init(void)
     lv_obj_add_event_cb(s_scrim, scrim_clip, LV_EVENT_DRAW_MAIN_BEGIN, NULL);
 
     home_create(s_roots[SCR_HOME]);
+    u2dev_init();
+    if(u2dev_enabled()){
+        lv_obj_t *ov = lv_obj_create(s_roots[SCR_HOME]); lv_obj_remove_style_all(ov); lv_obj_set_size(ov, 360, 360);
+        u2_menu_create(ov);
+    } else homewheel_create(s_roots[SCR_HOME]);
+    u2_hub_create(s_roots[SCR_U2HUB], 0);
+    u2_usb_create(s_roots[SCR_U2USB]);
+    u2_themes_create(s_roots[SCR_U2THEMES]);
+    u2_now_create(s_roots[SCR_U2NOW]);
+    u2dev_debug_create(s_roots[SCR_U2DEBUG]);
+    u2dev_start_tick();
     weather_app_create(s_roots[SCR_WEATHER]);
     lyrics_create(s_roots[SCR_LYRICS]);
     library_create(s_roots[SCR_LIBRARY]);

@@ -38,6 +38,7 @@
 #define JSMN_STATIC          /* file-local jsmn (ipc.c already exports the global copy) */
 #include "jsmn.h"
 #include "musicdb.h"   /* mdb_is_book_path: audiobooks are never scrobbled */
+#include "playlog.h"   /* playlog_threshold_ms: the one "counts as a play" rule */
 
 #define LFM_ENDPOINT      "https://ws.audioscrobbler.com/2.0/"
 #define LFM_MAX_FORM      (32u * 1024u)
@@ -920,7 +921,7 @@ void lastfm_poll(void){
  * and hasn't been queued yet. On a queue I/O error, leave g_scrobbled clear to retry next tick. */
 static void lfm_finalize_candidate(void){
     if(!g_have_cur || g_scrobbled || g_cur_dur_ms <= 30000) return;
-    long thresh = g_cur_dur_ms/2 < 240000 ? g_cur_dur_ms/2 : 240000;
+    long thresh = playlog_threshold_ms(g_cur_dur_ms);
     if(g_cur_listened_ms >= thresh &&
        lfm_queue_append(g_cur_artist,g_cur_track,g_cur_album,g_cur_dur_ms/1000,g_cur_start_unix) >= 0)
         g_scrobbled=1;
@@ -980,7 +981,7 @@ void lastfm_watch_view(const track_state_t *st, int playing, int cast){
         g_cur_listened_ms=0; g_cur_start_unix=(long)time(NULL); g_np_pending=1; g_scrobbled=0;
     }
     if(!g_scrobbled && g_cur_dur_ms > 30000){
-        long thresh = g_cur_dur_ms/2 < 240000 ? g_cur_dur_ms/2 : 240000;
+        long thresh = playlog_threshold_ms(g_cur_dur_ms);
         if(g_cur_listened_ms >= thresh &&
            lfm_queue_append(g_cur_artist,g_cur_track,g_cur_album,g_cur_dur_ms/1000,g_cur_start_unix) >= 0)
             g_scrobbled=1;

@@ -255,7 +255,7 @@ The website HTML, CSS, JavaScript, and diskOS-owned screenshot images in [site/]
 are MIT licensed under [LICENSE](LICENSE). This grant covers only rights held by diskOS
 contributors; third-party artwork and trademarks remain with their respective owners.
 Website fonts retain their own licences; see [licenses/README.md](licenses/README.md#website-fonts).
-Third-party license details and corresponding source are listed in [NOTICE.md](NOTICE.md),
+Third-party license details and corresponding source are listed in [NOTICE.md](NOTICE.md), the source for the UI binary is offered in [SOURCE_OFFER.md](SOURCE_OFFER.md),
 [SPL_SOURCE.md](SPL_SOURCE.md), and [licenses/](licenses/).
 
 DiskOS is an open-source hobby project maintained by b0hemia, with community contributions.

@@ -781,6 +781,9 @@ static int write_marker(const ota_paths_t *p, const char *name, const char *sha)
 }
 /* Health proof for the trial build (contract 4a): only the RUNNING trial may write exactly SHA256=<its hash>. */
 int ota_health_write(const ota_paths_t *p){
+#if defined(PH_TEST_BREAK) && PH_TEST_BREAK == 2
+    (void)p; return 0;   /* TEST-ONLY (never defined in a release): runs fine but never vouches for itself, to prove the trial rolls back */
+#endif
     char sha[80];
     return trial_is_me(p, sha) && write_marker(p, "healthy", sha);
 }

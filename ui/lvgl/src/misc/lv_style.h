@@ -80,6 +80,7 @@ typedef enum {
     LV_BLEND_MODE_ADDITIVE,   /**< Add the respective color channels*/
     LV_BLEND_MODE_SUBTRACTIVE,/**< Subtract the foreground from the background*/
     LV_BLEND_MODE_MULTIPLY,   /**< Multiply the foreground and background*/
+    LV_BLEND_MODE_DIFFERENCE, /**< |background - foreground| per channel: a white foreground inverts what is under it (the crosshair look). ui2 addition; software ARGB8888/XRGB8888/RGB888 only*/
 } lv_blend_mode_t;
 
 /**

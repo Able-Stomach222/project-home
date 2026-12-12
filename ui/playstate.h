@@ -10,6 +10,8 @@
 typedef struct {
     long     last_pos_ms;   /* last observed position; -1 = no observation yet */
     unsigned change_tick;   /* monotonic tick at the last position ADVANCE */
+    unsigned gaps[4];       /* the last few measured gaps between advances (ms): the player's own update cadence */
+    int      gn;            /* how many of gaps[] are filled (0..4) */
 } playstate_t;
 
 /* reset to "no track / no observation" (e.g. on player reconnect). */
@@ -19,7 +21,9 @@ void playstate_reset(playstate_t *ps);
  *   have_track  : 0 -> not playing (and resets the observation).
  *   position_ms : the player's reported position.
  *   now_tick    : a monotonic millisecond tick (wrap-safe; e.g. lv_tick_get()).
- *   grace_ms    : still "playing" for this long after the last advance (absorbs a missed tick).
+ *   grace_ms    : still "playing" for this long after the last advance (absorbs a missed tick). This is the CEILING:
+ *                 once the cadence of the player's updates has been measured (4 gaps), the window shrinks to the
+ *                 longest recent gap + 250 ms (never below 1100 ms), so a pause is seen sooner on a steady player.
  *   max_adv_ms  : a forward jump larger than this is treated as a SEEK, not playback (0 = disabled,
  *                 i.e. any positive change counts - matches the pre-extraction behavior). A BACKWARD
  *                 jump never counts as advancing, regardless of max_adv_ms. */

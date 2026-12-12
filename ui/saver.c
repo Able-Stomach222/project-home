@@ -8,6 +8,7 @@
 #include "custom_saver_overlay.h"
 #include "custom_saver_db.h"
 #include "custom_saver_apply.h"
+#include <errno.h>
 #include <fcntl.h>
 #include <time.h>
 #include <math.h>
@@ -60,6 +61,15 @@ typedef struct {
 static cu_t g_cu;                /* the lock screen's */
 static cu_t g_cp;                /* the settings Preview's (slice 17d): the same builder on another parent, with the draft as the model */
 static int g_cfg_style = -1;     /* the saver_style last laid out, so a tick re-lays-out only when it changes */
+static lv_obj_t *g_u2l;          /* style 6: the ui2 Now Playing lock screen's container, built only while the lit saver is up */
+#define SAVER_STYLE_U2LOCK   6
+static void u2l_stop(void){ if(g_u2l){ lv_obj_delete(g_u2l); g_u2l = NULL; } }
+int saver_effective_style(void){
+    int m = u2dev_lock_mode();
+    if(m == 1) return SAVER_STYLE_U2LOCK;
+    if(m == 2) return SAVER_STYLE_CUSTOM;
+    return cfg_get_int("saver_style", 0);
+}
 static int g_cu_msg;             /* a fallback happened: one message is due on the next wake */
 static int cu_on(void){ return g_cu.box != NULL; }
 int ui_screen_backlight_on(void);
@@ -298,7 +308,7 @@ void sharp_cover_set_source(const char *path)
  * It is still freed on every source change (sharp_cover_set_source/invalidate), whoever asked for it. */
 static int sharp_retained(void)
 {
-    return !strcmp(theme_kit()->id, "bauhaus") || cfg_get_int("saver_style", 0) == 4 || ui_np_fsart_active();
+    return !strcmp(theme_kit()->id, "bauhaus") || cfg_get_int("saver_style", 0) == 4 || ui_np_fsart_active() || u2dev_wants_sharp();
 }
 
 /* Install without requiring a vinyl widget. The descriptor belongs to the provider. */
@@ -424,10 +434,16 @@ static void analog_sync(void)
     set_hand(g_sec,  g_spts, lt.tm_sec * 6.0, hifi_saver() ? 68 : def || something_saver() || term_saver() || bauh_saver() || blue_saver() || stone_saver() || zine_saver() ? 83 : 118);
 }
 
+static int saver_resolve_style(int want);
+static void relayout(int style);
 static void saver_anim_cb(lv_timer_t *t)
 {
     (void)t;
     if(screen_current() == SCR_SAVER) analog_sync();
+    if(g_u2l){   /* the lock screen follows the song and play state; the arc moves every second */
+        if(u2dev_lock_stale()){ u2l_stop(); g_style = saver_resolve_style(SAVER_STYLE_U2LOCK); relayout(g_style); }
+        else u2dev_lock_tick();
+    }
 }
 
 /* vinyl spin - idempotent; main.c calls it each loop with the live condition
@@ -472,7 +488,7 @@ void saver_vinyl_spin(int want)
 
 /* show/hide + position elements for a style */
 static void song_visibility(void){
-    if(cu_on()) return;   /* Custom keeps its own container: the built-in song labels stay hidden */
+    if(cu_on() || g_u2l) return;   /* Custom and the ui2 lock keep their own container: the built-in song labels stay hidden */
     int hifi = hifi_saver();
     int show = default_saver() || something_saver() || hifi || term_saver() || bauh_saver() || blue_saver() || stone_saver() || zine_saver()
                ? g_playing && g_have_track : cfg_get_int("saver_style", 0) == 0;
@@ -542,9 +558,20 @@ enum { CU_GIF, CU_PNG, CU_OTHER };
 static int cu_asset(char *path, size_t cap, int *kind, int saved, int *alpha)   /* saved: the custom row whatever style is active (the Preview), else the active one */
 {
     custom_saver_asset a;
-    if((saved ? custom_saver_db_saved(NULL, &a) : custom_saver_db_read(NULL, &a)) != CUSTOM_SAVER_OK) return 0;
+    custom_saver_status dbst = saved ? custom_saver_db_saved(NULL, &a) : custom_saver_db_read(NULL, &a);
+    /* the project HØME image lock asked for the picture: a factory-fresh selection (after a flash, a system style is the active row) must not hide the custom row that is still installed */
+    if(!saved && (dbst == CUSTOM_SAVER_SYSTEM || dbst == CUSTOM_SAVER_NO_ACTIVE) && u2dev_lock_mode() == 2) dbst = custom_saver_db_saved(NULL, &a);
+    if(dbst != CUSTOM_SAVER_OK && !saved && u2dev_lock_mode() == 2){
+        /* the picture alone is what the project HØME image lock shows, so the database only had to say where it is. It cannot (a flash puts the factory row back): the two files the stock apply installs are the same answer. The newer one is the one chosen last. */
+        static const char *const cf[2] = { "/usr/data/fiio/custom_gif.gif", "/usr/data/fiio/custom_cover.png" };
+        struct stat s0, s1; int e0 = !lstat(cf[0], &s0) && S_ISREG(s0.st_mode), e1 = !lstat(cf[1], &s1) && S_ISREG(s1.st_mode);
+        int pk = e0 && e1 ? (s1.st_mtime > s0.st_mtime ? 1 : 0) : e1 ? 1 : e0 ? 0 : -1;
+        if(pk >= 0){ memset(&a, 0, sizeof a); snprintf(a.path, sizeof a.path, "%s", cf[pk]); a.alpha = 100;
+            fprintf(stderr, "u2lock: custom image: the theme db said %d; using %s\n", (int)dbst, a.path); fflush(stderr); dbst = CUSTOM_SAVER_OK; }
+    }
+    if(dbst != CUSTOM_SAVER_OK){ fprintf(stderr, "u2lock: custom image: the theme db said %d (saved=%d)\n", (int)dbst, saved); fflush(stderr); return 0; }
     int fd = open(a.path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC);
-    if(fd < 0) return 0;
+    if(fd < 0){ fprintf(stderr, "u2lock: custom image: open %s failed errno=%d\n", a.path, errno); fflush(stderr); return 0; }
     struct stat sb;
     unsigned char m[4];
     int ok = 0;
@@ -552,6 +579,7 @@ static int cu_asset(char *path, size_t cap, int *kind, int saved, int *alpha)   
         *kind = !memcmp(m, "GIF", 3) ? CU_GIF : !memcmp(m, "\x89PNG", 4) ? CU_PNG : CU_OTHER;
         ok = (*kind == CU_GIF ? custom_gif_check_fd(fd, sb.st_size) : custom_still_check_fd(fd, sb.st_size)) == CUSTOM_GIF_OK;
     }
+    if(!ok){ fprintf(stderr, "u2lock: custom image: %s did not pass the check (size %ld)\n", a.path, (long)sb.st_size); fflush(stderr); }
     close(fd);
     if(ok && strlen(a.path) >= cap) ok = 0;
     if(ok){ snprintf(path, cap, "%s", a.path); *alpha = a.alpha; }
@@ -618,7 +646,10 @@ static int cu_start(cu_t *c, lv_obj_t *parent, const custom_ov_t *model, int sav
             ok = 1;
         }
     }
-    if(!ok){ lv_obj_delete(box); cu_free_still(c); return 0; }
+    if(!ok){
+        long av = -1; FILE *mf = fopen("/proc/meminfo", "r"); if(mf){ char ln[96]; while(fgets(ln, sizeof ln, mf)) if(!strncmp(ln, "MemAvailable:", 13)){ av = atol(ln + 13); break; } fclose(mf); }
+        fprintf(stderr, "u2lock: custom image: kind %d did not load (%s), MemAvailable %ld kB\n", kind, src, av); fflush(stderr);
+        lv_obj_delete(box); cu_free_still(c); return 0; }
     if(kind != CU_GIF && (w > 360 || h > 360)) lv_image_set_scale(img, 256 * 360 / (w > h ? w : h));   /* a larger still is shown whole */
     lv_obj_set_style_image_opa(img, (lv_opa_t)(alpha * LV_OPA_COVER / 100), 0);
     lv_obj_center(img);
@@ -626,8 +657,9 @@ static int cu_start(cu_t *c, lv_obj_t *parent, const custom_ov_t *model, int sav
     c->lang = i18n_lang();
     custom_ov_data_t d;
     custom_ov_feed_current(c->lang, &d);
-    c->grp = custom_ov_group_create(box, model, c->lang, &d);
+    c->grp = model->mask ? custom_ov_group_create(box, model, c->lang, &d) : NULL;
     if(c->grp) custom_ov_feed_attach(c->grp, c->lang, &d);
+    if(!saved && u2dev_lock_mode() == 2) u2dev_lock_hint(box);
     weather_hold(1);   /* no weather request starts while Custom is visible (slice 10); released by cu_stop */
     c->held = 1;
     return 1;
@@ -655,10 +687,19 @@ int saver_custom_preview_on(void){ return g_cp.box != NULL; }
 static int saver_resolve_style(int want)
 {
     g_cfg_style = want;
+    if(want != SAVER_STYLE_U2LOCK) u2l_stop();
+    if(want == SAVER_STYLE_U2LOCK){
+        cu_stop(&g_cu);
+        if(g_u2l) return want;
+        if(screen_current() != SCR_SAVER || !ui_screen_backlight_on()) return SAVER_STYLE_FALLBACK;
+        g_u2l = u2dev_lock_build(g_root);
+        return g_u2l ? want : SAVER_STYLE_FALLBACK;
+    }
     if(want != SAVER_STYLE_CUSTOM){ cu_stop(&g_cu); return want; }
     if(cu_on()) return SAVER_STYLE_CUSTOM;
     if(screen_current() != SCR_SAVER || !ui_screen_backlight_on()) return SAVER_STYLE_FALLBACK;
     custom_ov_t model = custom_ov_get(NULL);
+    if(u2dev_lock_mode() == 2) model.mask = 0;   /* the ui2 image lock shows the picture alone (plus its one hint) */
     if(cu_start(&g_cu, g_root, &model, 0)) return SAVER_STYLE_CUSTOM;
     g_cu_msg = 1;
     return SAVER_STYLE_FALLBACK;
@@ -666,7 +707,7 @@ static int saver_resolve_style(int want)
 
 static void relayout(int style)
 {
-    if(style == SAVER_STYLE_CUSTOM){
+    if(style == SAVER_STYLE_CUSTOM || style == SAVER_STYLE_U2LOCK){
         /* Custom is its own container: hide the built-in parts and run no theme hook over them. Leaving Custom runs
          * the ordinary path below again, which shows exactly what each of the five styles needs. */
         lv_obj_t *parts[] = { g_bg, g_vinyl, g_face, g_hour, g_min, g_sec, g_hub, g_clock, g_mer, g_date, g_weather, g_track, g_artist };
@@ -799,7 +840,7 @@ void saver_create(lv_obj_t *root)
     lv_label_set_text(g_clock, "--:--");
     lv_obj_add_event_cb(g_clock, saver_clock_style_cb, LV_EVENT_STYLE_CHANGED, NULL);   /* refit after the theme's face lands */
 
-    g_style = saver_resolve_style(cfg_get_int("saver_style", 0));   /* not on screen yet: Custom builds nothing here */
+    g_style = saver_resolve_style(saver_effective_style());   /* not on screen yet: Custom builds nothing here */
     relayout(g_style);
     lv_timer_create(saver_anim_cb, 1000, NULL);   /* analog seconds hand */
 }
@@ -818,7 +859,7 @@ void saver_set_accent(lv_color_t c)
  * than waiting for the next clock tick (which is where style changes were applied). */
 void saver_show_sync(void)
 {
-    int s = saver_resolve_style(cfg_get_int("saver_style", 0));   /* Custom builds its container here (or falls back) */
+    int s = saver_resolve_style(saver_effective_style());   /* Custom builds its container here (or falls back) */
     g_style = s; relayout(s);   /* style first: relayout's vinyl/label visibility reads g_style */
     saver_set_accent(ui_current_accent());
     analog_sync();   /* all hands are correct on entry, before the first 1 s timer */
@@ -839,8 +880,8 @@ void saver_wake(void)
  * Custom is deleted, not hidden, and the built-in layout of the fallback style is restored for the next entry. */
 void saver_leave(void)
 {
-    if(cu_on()){
-        cu_stop(&g_cu);
+    if(cu_on() || g_u2l){
+        cu_stop(&g_cu); u2l_stop();
         g_style = SAVER_STYLE_FALLBACK;
         relayout(g_style);
     }
@@ -852,8 +893,8 @@ void saver_leave(void)
 void saver_dark(void)
 {
     custom_preview_dark();   /* the settings Preview (slice 17d) stops the same way, and rebuilds on the first lit draw */
-    if(!cu_on()) return;
-    cu_stop(&g_cu);
+    if(!cu_on() && !g_u2l) return;
+    cu_stop(&g_cu); u2l_stop();
     g_style = SAVER_STYLE_FALLBACK;
     relayout(g_style);
 }
@@ -941,8 +982,8 @@ void saver_set_clock(const char *t, const char *date)
 {
     /* re-apply layout if the style setting changed */
     int s = g_style;
-    if (cfg_get_int("saver_style", 0) != g_cfg_style) { s = g_style = saver_resolve_style(cfg_get_int("saver_style", 0)); relayout(s); }
-    if (cu_on()) { custom_ov_feed_tick(); return; }   /* Custom: its own container, no built-in label, theme hook or fit runs */
+    if (saver_effective_style() != g_cfg_style) { s = g_style = saver_resolve_style(saver_effective_style()); relayout(s); }
+    if (cu_on() || g_u2l) { custom_ov_feed_tick(); return; }   /* Custom: its own container, no built-in label, theme hook or fit runs */
 
     /* The layout below reads what it last set (a theme's song widths, the date's place), so it ran on every 10 s tick to
      * settle. It runs when a text changed, and again while a run moves what it reads; once a run leaves that as it found
@@ -996,8 +1037,8 @@ void saver_set_track(const char *title, const char *artist, const void *backdrop
     if (ui_label_set_changed(g_track, title ? title : "")) g_song_dirty = 1;
     if (ui_label_set_changed(g_artist, artist ? artist : "")) g_song_dirty = 1;
     song_visibility();
-    if(!cu_on() && blue_saver() && screen_current() == SCR_SAVER) blue_song_layout();
-    if(!cu_on() && zine_saver() && screen_current() == SCR_SAVER && g_clock){
+    if(!cu_on() && !g_u2l && blue_saver() && screen_current() == SCR_SAVER) blue_song_layout();
+    if(!cu_on() && !g_u2l && zine_saver() && screen_current() == SCR_SAVER && g_clock){
         saver_parts_t sp = { lv_obj_get_parent(g_clock), g_clock, g_date, g_weather, g_track, g_artist, g_face, g_style };
         theme_kit()->saver(&sp);
     }

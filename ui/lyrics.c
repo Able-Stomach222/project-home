@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 /* Copyright (C) 2026 diskOS contributors */
+extern int u2_saver(void);
 #include "screens.h"
 #include "theme.h"
 #include "theme_kit.h"
@@ -287,7 +288,7 @@ static void start_fetch(void)
     }
     job->req = g_req;
     job->online_only = online_only;
-    job->online = cfg_get_int("online_lyrics", 1);   /* Settings > Library > Online Lyrics (on unless turned off) */
+    job->online = cfg_get_int("online_lyrics", 1) && !u2_saver();   /* (no web while the battery saver is on) */   /* Settings > Library > Online Lyrics (on unless turned off) */
     snprintf(job->title,  sizeof job->title,  "%s", g_q_title);
     snprintf(job->artist, sizeof job->artist, "%s", g_q_artist);
     snprintf(job->path,   sizeof job->path,   "%s", g_path);
@@ -476,7 +477,7 @@ static void lyrics_commit_title(const track_state_t *st)
     lyrics_query(st);
     if(needs_db) mdb_ui_read_end();
     g_title_pending=0;
-    if(g_q_title[0] && cfg_get_int("online_lyrics", 1)) start_fetch();
+    if(g_q_title[0] && cfg_get_int("online_lyrics", 1) && !u2_saver()) start_fetch();
 }
 
 void lyrics_poll(lv_timer_t *t)
@@ -555,4 +556,95 @@ void lyrics_create(lv_obj_t *root)
     g_nll = 0; g_lcur = -2;
     lv_obj_add_event_cb(g_scroll, scroll_cb, LV_EVENT_PRESSED, NULL);
     lv_obj_add_event_cb(g_scroll, scroll_cb, LV_EVENT_SCROLL_BEGIN, NULL);
+}
+
+/* ---- headless lyrics service (the Now Playing island / big lyric view): the same sources as the lyrics screen - a sibling .lrc, lyrics inside the file, then lrclib
+ * unless Online Lyrics is off - but no view of its own. lyrsvc_tick() runs on the main thread while Now Playing is on screen: it notices a new track, starts one
+ * worker, and parses the result. The accessors say what there is and which line the playback position is on. ---- */
+typedef struct { unsigned req; int online; char title[512], artist[512], path[256]; } ls_job_t;
+static pthread_mutex_t g_ls_mu = PTHREAD_MUTEX_INITIALIZER;
+static char g_ls_buf[16384]; static int g_ls_kind, g_ls_ready, g_ls_busy; static unsigned g_ls_done;   /* guarded by g_ls_mu */
+static unsigned g_ls_req;                       /* main thread only below */
+static char g_ls_path[256];
+static int g_ls_state;                          /* LYS_* */
+static lrc_line_t g_ls_ll[LY_MAXL]; static char g_ls_text[16384], g_ls_plain[16384]; static int g_ls_n;
+static unsigned g_ls_gen;   /* bumps whenever the lines on offer change (a new track, a finished fetch) */
+static long g_ls_pbase; static uint32_t g_ls_ptick; static unsigned g_ls_pseq;
+
+static void *ls_thread(void *arg)
+{
+    ls_job_t *job = (ls_job_t *)arg;
+    static char resp[32768], buf[16384];
+    char cmd[1200]; int kind = 0;
+    resp[0] = 0; buf[0] = 0;
+    if(job->path[0] && sd_io_begin()){                    /* a sibling .lrc first */
+        char lrc[320]; derive_lrc(job->path, lrc, sizeof lrc);
+        FILE *f = fopen(lrc, "r"); if(f){ read_lrc(f, buf, sizeof buf); fclose(f); kind = 2; }
+        sd_io_end();
+    }
+    if(!buf[0] && job->path[0] && sd_io_begin()){         /* then the file's own tags */
+        FILE *f = fopen(job->path, "rb");
+        if(f){ int synced = 0; if(lyr_embedded_read(f, buf, sizeof buf, &synced) > 0) kind = synced ? 2 : 1; fclose(f); }
+        sd_io_end();
+    }
+    if(!buf[0] && job->title[0] && job->online){          /* then lrclib */
+        if(job->artist[0]) snprintf(cmd, sizeof cmd, "wget -qO- -T 12 'https://lrclib.net/api/search?track_name=%s&artist_name=%s' 2>/dev/null", job->title, job->artist);
+        else snprintf(cmd, sizeof cmd, "wget -qO- -T 12 'https://lrclib.net/api/search?track_name=%s' 2>/dev/null", job->title);
+        FILE *f = popen(cmd, "r");
+        if(f){ int n = fread(resp, 1, sizeof(resp) - 1, f); resp[n > 0 ? n : 0] = 0; pclose(f); }
+        kind = 2;
+        if(!json_lyrics(resp, "syncedLyrics", buf, sizeof buf)){ kind = 1; json_lyrics(resp, "plainLyrics", buf, sizeof buf); }
+    }
+    pthread_mutex_lock(&g_ls_mu);
+    snprintf(g_ls_buf, sizeof g_ls_buf, "%s", buf); g_ls_kind = buf[0] ? kind : 0; g_ls_done = job->req; g_ls_ready = 1; g_ls_busy = 0;
+    pthread_mutex_unlock(&g_ls_mu);
+    free(job);
+    return NULL;
+}
+
+static void ls_apply(void)   /* main thread, g_ls_mu held: the finished fetch becomes the lines on offer */
+{
+    g_ls_n = 0; g_ls_text[0] = 0; g_ls_plain[0] = 0;
+    if(!g_ls_buf[0]){ g_ls_state = LYS_NONE; return; }
+    if(g_ls_kind == 2){
+        int synced = 0; int n = lrc_parse(g_ls_buf, g_ls_ll, LY_MAXL, g_ls_text, sizeof g_ls_text, g_ls_plain, sizeof g_ls_plain, &synced);
+        if(synced){ g_ls_n = n; g_ls_state = LYS_SYNCED; return; }
+        if(!g_ls_plain[0]) snprintf(g_ls_plain, sizeof g_ls_plain, "%s", g_ls_buf);
+    } else snprintf(g_ls_plain, sizeof g_ls_plain, "%s", g_ls_buf);
+    g_ls_state = g_ls_plain[0] ? LYS_PLAIN : LYS_NONE;
+}
+
+void lyrsvc_tick(void)
+{
+    track_state_t st; ly_state(&st);
+    if(!st.have_track){ if(g_ls_path[0]){ g_ls_path[0] = 0; g_ls_state = LYS_IDLE; g_ls_n = 0; g_ls_req++; g_ls_gen++; } return; }
+    pthread_mutex_lock(&g_ls_mu);
+    if(g_ls_ready){ g_ls_ready = 0; if(g_ls_done == g_ls_req){ ls_apply(); g_ls_gen++; fprintf(stderr, "lyrsvc: state=%d lines=%d\n", g_ls_state, g_ls_n); } }
+    int busy = g_ls_busy;
+    pthread_mutex_unlock(&g_ls_mu);
+    if(strcmp(st.path, g_ls_path) == 0 || busy || !st.title_ready) return;   /* same track, a worker still running, or the title is not settled yet */
+    ls_job_t *job = malloc(sizeof *job); if(!job) return;
+    g_ls_req++; snprintf(g_ls_path, sizeof g_ls_path, "%s", st.path); g_ls_state = LYS_SEARCHING; g_ls_n = 0; g_ls_gen++;
+    job->req = g_ls_req; job->online = cfg_get_int("online_lyrics", 1) && !u2_saver();   /* (no web while the battery saver is on) */
+    urlenc(st.title, job->title, sizeof job->title); urlenc(st.artist, job->artist, sizeof job->artist);
+    snprintf(job->path, sizeof job->path, "%s", st.path);
+    pthread_mutex_lock(&g_ls_mu); g_ls_busy = 1; g_ls_ready = 0; pthread_mutex_unlock(&g_ls_mu);
+    pthread_t th;
+    if(pthread_create(&th, NULL, ls_thread, job) == 0) pthread_detach(th);
+    else { free(job); pthread_mutex_lock(&g_ls_mu); g_ls_busy = 0; pthread_mutex_unlock(&g_ls_mu); g_ls_state = LYS_NONE; }
+}
+int lyrsvc_state(void){ return g_ls_state; }
+int lyrsvc_lines(void){ return g_ls_state == LYS_SYNCED ? g_ls_n : 0; }
+const char *lyrsvc_line(int i){ return (g_ls_state == LYS_SYNCED && i >= 0 && i < g_ls_n) ? g_ls_text + g_ls_ll[i].text : ""; }
+const char *lyrsvc_plain(void){ return g_ls_plain; }
+unsigned lyrsvc_gen(void){ return g_ls_gen; }
+long lyrsvc_line_ms(int i){ return (g_ls_state == LYS_SYNCED && i >= 0 && i < g_ls_n) ? g_ls_ll[i].ms : 0; }
+#define LYR_LAG_MS (-300)   /* + = lines change later, - = earlier. 1200 read about 1.5 s late once the 750 ms glide is added; a line now starts to move 300 ms before its time */
+int lyrsvc_index(void)   /* the line the playback position is on (-1 before the first / nothing synced) */
+{
+    if(g_ls_state != LYS_SYNCED) return -1;
+    track_state_t st; ly_state(&st); uint32_t now = lv_tick_get();
+    if(st.pos_seq != g_ls_pseq || st.position_ms != g_ls_pbase){ g_ls_pseq = st.pos_seq; g_ls_pbase = st.position_ms; g_ls_ptick = now; }
+    long est = g_ls_pbase; if(ui_view_playing()){ uint32_t d = now - g_ls_ptick; est += d > 1500 ? 1500 : (long)d; }
+    est -= LYR_LAG_MS; return lrc_index_at(g_ls_ll, g_ls_n, est < 0 ? 0 : est);
 }

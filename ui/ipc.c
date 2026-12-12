@@ -679,6 +679,9 @@ static int parse_a2(const char*payload,int len){
                 if(decoded<0) accepted=0;
                 else if(t_path[0]) have_path=1;
             }
+            /* ui2 queue window: the player plays our rows under paths with leading "/./" repeats (they sort the rows in our order and name the same file).
+             * The repeats are removed here, once, so everything above this layer sees the real path. */
+            { char *q=t_path; while(!strncmp(q,"/./",3)) q+=2; if(q!=t_path) memmove(t_path,q,strlen(q)+1); }
             sv=find_val(song,st,n2,"song_duration_time"); if(sv>=0) t_dur=tok_long(song,&st[sv]);
             sv=find_val(song,st,n2,"song_sample_rate");   if(sv>=0) t_sr=(int)tok_long(song,&st[sv]);
             sv=find_val(song,st,n2,"is_dsd");             if(sv>=0) t_dsd=tok_bool(song,&st[sv]);
@@ -900,7 +903,8 @@ static void parse_frame(const char*buf,int n){
         if(!all_hex(h,pn)) return;               /* malformed payload -> keep last position */
         errno=0; long ms=strtol(h,0,16);
         if(errno==ERANGE || ms<0) return;        /* overflow/negative -> reject, don't publish garbage */
-        pthread_mutex_lock(&g_mu); g_state.position_ms=ms; g_state.seq++; g_state.pos_seq=g_state.seq; pthread_mutex_unlock(&g_mu);
+        struct timespec rts; clock_gettime(CLOCK_MONOTONIC, &rts); unsigned rxm=(unsigned)(rts.tv_sec*1000u + rts.tv_nsec/1000000u);
+        pthread_mutex_lock(&g_mu); g_state.position_ms=ms; g_state.pos_rx_ms=rxm; g_state.seq++; g_state.pos_seq=g_state.seq; pthread_mutex_unlock(&g_mu);
     } else if(buf[0]==97 && buf[1]==50){ /* "a2" state/metadata JSON */
         char lh[5]={buf[4],buf[5],buf[6],buf[7],0};
         int complete=buf[2]=='0' && buf[3]=='2' && all_hex(lh,4) && (int)strtol(lh,0,16)==n;
@@ -1676,3 +1680,5 @@ int ipc_conv_release(unsigned op){
     pthread_mutex_unlock(&g_conv_mu);
     return ok ? 0 : -1;
 }
+
+int ipc_get_position(long *ms, unsigned *rx_ms){ pthread_mutex_lock(&g_mu); long m=g_state.position_ms; unsigned r=g_state.pos_rx_ms; int ok=g_state.have_track; pthread_mutex_unlock(&g_mu); if(ms)*ms=m; if(rx_ms)*rx_ms=r; return ok&&r!=0; }

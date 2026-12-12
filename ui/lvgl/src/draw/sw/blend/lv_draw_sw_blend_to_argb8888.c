@@ -1046,6 +1046,11 @@ static inline void LV_ATTRIBUTE_FAST_MEM blend_non_normal_pixel(lv_color32_t * d
             res.green = (dest->green * src.green) >> 8;
             res.blue = (dest->blue * src.blue) >> 8;
             break;
+        case LV_BLEND_MODE_DIFFERENCE:
+            res.red = dest->red > src.red ? dest->red - src.red : src.red - dest->red;
+            res.green = dest->green > src.green ? dest->green - src.green : src.green - dest->green;
+            res.blue = dest->blue > src.blue ? dest->blue - src.blue : src.blue - dest->blue;
+            break;
         default:
             LV_LOG_WARN("Not supported blend mode: %d", mode);
             return;

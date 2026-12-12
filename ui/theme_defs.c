@@ -17,11 +17,15 @@ LV_FONT_DECLARE(diskos_mono_bold_12)
 LV_FONT_DECLARE(diskos_dot_18)
 LV_FONT_DECLARE(diskos_dot_28)
 
+LV_FONT_DECLARE(ui2_inter_600_10) LV_FONT_DECLARE(ui2_inter_600_12) LV_FONT_DECLARE(ui2_inter_600_14) LV_FONT_DECLARE(ui2_inter_600_16)
+LV_FONT_DECLARE(ui2_inter_600_18) LV_FONT_DECLARE(ui2_inter_600_20) LV_FONT_DECLARE(ui2_inter_500_14) LV_FONT_DECLARE(ui2_inter_500_16)
+LV_FONT_DECLARE(ui2_inter_500_18) LV_FONT_DECLARE(ui2_inter_500_20) LV_FONT_DECLARE(ui2_inter_700_24) LV_FONT_DECLARE(ui2_inter_700_20)
+
 #define TRAIT(t) (1u << THEME_TRAIT_##t)
 #define F(role, face, px) [THEME_FONT_##role] = { &(face), px }
 
 extern const theme_kit_t theme_kit_something, theme_kit_hifi, theme_kit_term, theme_kit_bauh, theme_kit_blue,
-                         theme_kit_stone, theme_kit_zine;
+                         theme_kit_stone, theme_kit_zine, theme_kit_disc;
 
 static const theme_def_t DEFS[] = {
     { .name = "something",
@@ -77,6 +81,12 @@ static const theme_def_t DEFS[] = {
                 F(UI_24, diskos_zine_ui_24, 24), F(HEADER, diskos_zine_glitch_26, 26), F(CLOCK, diskos_zine_clk_50, 50),
                 F(SAVER_CLOCK, diskos_zine_clk_50, 50), F(DATE, diskos_zine_bold_16, 16) },
       .texture = THEME_TEX_PAPER, .title_case = THEME_CASE_UPPER, .fixed_accent = 1, .kit = &theme_kit_zine },
+    { .name = "disc",   /* the ui2 look: Inter, flat rows, the Disc palette */
+      .font = { F(UI_10, ui2_inter_600_10, 10), F(UI_12, ui2_inter_600_12, 12), F(UI_14, ui2_inter_600_14, 14), F(USER_14, ui2_inter_500_14, 14),
+                F(UI_16, ui2_inter_600_16, 16), F(USER_16, ui2_inter_500_16, 16), F(UI_18, ui2_inter_600_18, 18),
+                F(USER_18, ui2_inter_500_18, 18), F(UI_20, ui2_inter_600_20, 20), F(USER_20, ui2_inter_500_20, 20),
+                F(HEADER, ui2_inter_700_24, 24), F(HEADER_SM, ui2_inter_700_20, 20), F(DATE, ui2_inter_500_16, 16) },
+      .texture = THEME_TEX_NONE, .title_case = THEME_CASE_KEEP, .fixed_accent = 1, .kit = &theme_kit_disc },
 };
 
 const theme_def_t *theme_def_find(const char *name){

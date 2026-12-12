@@ -28,3 +28,6 @@ tests/playstate_test
 # UI and FreeType build products
 mq_ui
 third_party/out/
+
+# Prebuilt helper binary (not part of this source release)
+diskos-audiodec

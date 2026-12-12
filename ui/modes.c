@@ -245,6 +245,7 @@ static int out_switch(int target, int via_mode){
 int modes_output_switch(int target){ return out_switch(target, 0); }
 int modes_output_mode_switch(int target){ return out_switch(target, 1); }
 /* OUTPUT-ROUTE-END */
+int modes_pcm_idle(void){ return out_pcm_quiet(); }   /* no playback PCM RUNNING/DRAINING: the same proof the route switch waits for before a 0666 */
 int modes_pcm_quiet(void){ return out_pcm_probe(1); }   /* Cast requires every playback PCM explicitly closed */
 
 /* Actions are independent of row order in production and test layouts. */
@@ -314,9 +315,7 @@ static void settle_cb(lv_timer_t *t){
     mark_selected_mode(shown_mode(show));
 }
 
-static void row_cb(lv_event_t *e){
-    if(lv_event_get_code(e)!=LV_EVENT_CLICKED) return;
-    int m = (int)(uintptr_t)lv_event_get_user_data(e);
+void modes_pick(int m){   /* the picker's row action, also used by the ui2 USB DAC page */
     /* Serialise: ignore taps while the previous switch is still applying (the player's gadget
      * state-machine is asynchronous). NB we do NOT early-return on "same mode" - re-issuing must
      * always be allowed so Local works as a recover even if our cached mode is stale. */
@@ -351,6 +350,11 @@ static void row_cb(lv_event_t *e){
             }
         }
     }
+}
+
+static void row_cb(lv_event_t *e){
+    if(lv_event_get_code(e)!=LV_EVENT_CLICKED) return;
+    modes_pick((int)(uintptr_t)lv_event_get_user_data(e));
 }
 
 void modes_open(void){

@@ -5,6 +5,36 @@ separate program or loaded as a library; this document provides the required att
 to the corresponding source that ships alongside the binaries. The full verbatim license texts are in
 [`licenses/`](licenses/); this file is the component-to-license index.
 
+## project HOME (the ui2 layer) - credits and notices
+
+project HOME is a modified build of the diskOS on-device UI (`ui/`). It would not exist without
+**diskOS by b0hemia** (https://github.com/b0hemia/diskos): the installer, the boot and recovery
+path, the signed-update verifier (`payload/diskos-verify.sh`, `ui/ota.c`), the player integration and the
+UI this work extends are b0hemia's, and they stay under their own licences (installer, scripts and docs:
+MIT; on-device UI source: GPL-3.0-or-later). Our additions are GPL-3.0-or-later, marked per file with an
+`SPDX-License-Identifier` line and the notice "Copyright (C) 2026 the project HOME authors". Files generated
+from a font carry that font's licence instead (below).
+
+| What | Where | Licence / credit |
+|---|---|---|
+| ui2 screens, themes, queue, saver changes | `ui/ui2*.c`, `ui/ui2*.h`, `ui/homewheel.c`, `ui/miniplayer.c`, `ui/playlog.*` | GPL-3.0-or-later (`ui/COPYING`, `licenses/GPL-3.0.txt`) |
+| Theme builder and template tools | `tools/theme/` | GPL-3.0-or-later |
+| Owner-key and signing helpers | `ui/tools/owner-keys/`, `ui/tools/release/` | GPL-3.0-or-later. They produce and sign updates in the format b0hemia's MIT-licensed verifier (`payload/diskos-verify.sh`) checks; the scheme and the verifier are b0hemia's work. |
+| Built-in icons | `ui/ui2_icons.c` | Drawn by `tools/theme/gen_icons.py` from plain geometry (GPL-3.0-or-later); the two lock-hint pictures are Inter text (OFL-1.1) |
+| Artwork `ui2_rev_icon.h`, `ui2_rndart.c` | `ui/` | Supplied by the project author and released under the project licence |
+| Inter glyph sheets | `ui/ui2_inter_*.c` | Inter, Copyright 2020 The Inter Project Authors (https://github.com/rsms/inter), SIL OFL 1.1, `licenses/OFL-1.1-Inter.txt`. Generated with `lv_font_conv` from the Fontsource build of Inter; the OFL applies to the font software and to these converted glyph files; they may not be sold on their own. |
+
+**Every font that ships in `mq_ui`** is SIL OFL 1.1 with its licence text in `licenses/`; the Font Awesome icon glyphs are also CC-BY 4.0:
+Inter (`OFL-1.1-Inter.txt`), Montserrat (`OFL-1.1-Montserrat.txt`), Source Han Sans SC (`OFL-1.1-SourceHanSans.txt`),
+Noto Sans and Noto Sans Hebrew (`OFL-1.1-NotoSans.txt`), IBM Plex Mono and IBM Plex Sans (`OFL-1.1-IBMPlexMono.txt`, `OFL-1.1-IBMPlexSans.txt`; Reserved Font Name "Plex"),
+Doto (`OFL-1.1-Doto.txt`), Archivo (`OFL-1.1-Archivo.txt`), DSEG7 Classic (`OFL-1.1-DSEG.txt`; Reserved Font Name "DSEG"),
+JetBrains Mono (`OFL-1.1-JetBrainsMono.txt`), Space Grotesk (`OFL-1.1-SpaceGrotesk.txt`), Nunito (`OFL-1.1-Nunito.txt`),
+Courier Prime (`OFL-1.1-CourierPrime.txt`), Rubik Glitch (`OFL-1.1-RubikGlitch.txt`), Font Awesome Free (`OFL-1.1-FontAwesome.txt`, `CC-BY-4.0.txt`).
+The converted glyph files are listed one by one in the table near the end of this file. A theme can carry its own font; the builder
+asks for its licence and warns when none is given, so a theme author, not this project, answers for that font.
+
+The source for the shipped `mq_ui` is offered in [`SOURCE_OFFER.md`](SOURCE_OFFER.md).
+
 ## Bundled native programs (called as subprocesses - mere aggregation)
 
 | Component | Purpose | License | Source |
@@ -280,7 +310,7 @@ in `site/fonts/`; see [the font index](licenses/README.md#website-fonts).
   | **dr_libs** (`dr_flac.h`, `dr_mp3.h`, `dr_wav.h`, David Reid; audio decoding; new in 1.2.2) | Public domain (Unlicense) OR MIT-0 | `licenses/Unlicense-or-MIT-0-dr_libs.txt`; source: `ui/third_party/dr_libs-dfe8377631000664666519fdb83da193fd8037f4/` |
   | **nanopb 0.4.9.1** (Protocol Buffers runtime for Cast; new in 1.2.2) | zlib | `licenses/Zlib-nanopb.txt`; source: `ui/third_party/nanopb-0.4.9.1/` |
   | **Cast channel schema** (`cast_channel.proto` from Google's openscreen project, compiled with nanopb into `cast_channel.pb.c`; new in 1.2.2) | BSD-3-Clause (Copyright 2019 The Chromium Authors for the schema; Copyright 2018 The Chromium Authors in the upstream licence) | `licenses/BSD-3-Clause-openscreen.txt`; source: `ui/third_party/cast/` |
-  | **LVGL** (UI toolkit) | MIT | `licenses/MIT-LVGL.txt` |
+  | **LVGL 9.2.2** (UI toolkit), with small project HOME patches (below) | MIT | `licenses/MIT-LVGL.txt` |
   | **LodePNG 20230410** (Cast artwork PNG encoder; Copyright (c) 2005-2023 Lode Vandevenne) | zlib | `licenses/Zlib-LodePNG.txt`; source: `ui/lvgl/src/libs/lodepng/` |
   | **stb_image_write.h v1.16** (AirPlay artwork JPEG encoder; Copyright (c) 2017 Sean Barrett; new in 1.2.2) | MIT OR Unlicense | `licenses/MIT-or-Unlicense-stb_image_write.txt`; source: `ui/third_party/stb-1ee679ca/` |
   | **gifdec** (GIF decoder, via LVGL) | Public domain upstream; LVGL changes MIT | `licenses/MIT-LVGL.txt`; upstream dedication: https://github.com/lecram/gifdec |
@@ -304,6 +334,17 @@ in `site/fonts/`; see [the font index](licenses/README.md#website-fonts).
   | **Rubik Glitch** (converted as `diskos_zine_glitch`) | SIL OFL 1.1 | `licenses/OFL-1.1-RubikGlitch.txt` |
   | **Noto Sans** and, new in 1.2.2, **Noto Sans Hebrew** (converted as `font_intl_14` to `font_intl_20`; Latin-extended, Greek, Cyrillic and Hebrew glyphs) | SIL OFL 1.1 | `licenses/OFL-1.1-NotoSans.txt` |
   | **Font Awesome Free** glyphs (via LVGL `LV_SYMBOL_*`) | OFL 1.1 (fonts) + CC-BY 4.0 (icons) | `licenses/OFL-1.1-FontAwesome.txt`, `licenses/CC-BY-4.0.txt` |
+
+**Changes to LVGL 9.2.2 (project HOME).** LVGL is MIT-licensed and stays so; these are the project HOME changes to the LVGL 9.2.2
+that diskOS bundles in `ui/lvgl/`:
+
+- `src/misc/lv_event.c`, `lv_event_send()`: the handler list's address and size are read again at every step. A handler that
+  adds or removes handlers on its own object (a menu that rebuilds itself) could otherwise leave the loop reading freed memory.
+- `src/misc/lv_style.h`, `src/draw/sw/blend/lv_draw_sw_blend_to_argb8888.c`, `lv_draw_sw_blend_to_rgb888.c`: a new
+  `LV_BLEND_MODE_DIFFERENCE` (absolute difference of the background and foreground, per channel) for the software renderer.
+  It is not available where the blend mode is stored in a 2-bit field (line drawing) and no shipped screen uses it yet.
+- `src/widgets/label/lv_label.c`: `LV_LABEL_SCROLL_DELAY` from 300 ms to 600 ms, so a long title waits longer before it scrolls.
+- `ui/lv_conf.h` is the project's own configuration.
 
 **libplist (LGPL-2.1-or-later) is statically linked into `mq_ui`.** The `mq_ui` binary as a whole is distributed
 under GPL-3.0-or-later. libplist and its use remain covered by LGPL-2.1-or-later;

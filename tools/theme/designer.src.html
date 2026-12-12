@@ -1,0 +1,333 @@
+<!DOCTYPE html>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- Copyright (C) 2026 the project HOME authors -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ui2 Theme Designer</title>
+<style>
+:root{--bg:#101116;--panel:#181a22;--card:#1e2130;--line:#2c3045;--tx:#eceef6;--mu:#9aa0b8;--ac:#ff5fa8;--ac2:#ffc247}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:14px/1.45 system-ui,-apple-system,Segoe UI,sans-serif}
+header{padding:16px 20px;border-bottom:1px solid var(--line);display:flex;gap:16px;align-items:center;flex-wrap:wrap}
+h1{font-size:18px;margin:0}
+.sub{color:var(--mu);font-size:12px}
+main{display:grid;grid-template-columns:minmax(0,1fr) 400px;gap:16px;padding:16px;max-width:1400px;margin:0 auto}
+@media(max-width:980px){main{grid-template-columns:1fr}}
+section{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:14px}
+h2{font-size:13px;letter-spacing:.06em;text-transform:uppercase;color:var(--mu);margin:0 0 10px}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+label{color:var(--mu);font-size:12px}
+input[type=text],input[type=number],select{background:#12141c;color:var(--tx);border:1px solid var(--line);border-radius:8px;padding:6px 8px;font:inherit}
+input[type=color]{width:34px;height:28px;border:1px solid var(--line);border-radius:6px;background:none;padding:0}
+button{background:var(--ac);color:#17080f;border:0;border-radius:8px;padding:7px 12px;font-weight:600;cursor:pointer}
+button.ghost{background:#2a2e44;color:var(--tx)}
+button:disabled{opacity:.4;cursor:default}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
+.tab{background:#262a3d;color:var(--mu);border-radius:999px;padding:5px 12px;cursor:pointer;font-size:12px}
+.tab.on{background:var(--ac2);color:#241a05;font-weight:700}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:10px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px;display:flex;flex-direction:column;gap:6px}
+.card.drop{outline:2px dashed var(--ac)}
+.card b{font-size:13px}.card small{color:var(--mu);font-size:11px}
+.thumb{background:repeating-conic-gradient(#2a2d3a 0 25%,#222532 0 50%) 0 0/12px 12px;border-radius:8px;display:flex;align-items:center;justify-content:center;min-height:96px;padding:6px;overflow:hidden}
+.thumb canvas{image-rendering:pixelated;max-width:100%;max-height:110px}
+.colors{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.colors div{display:flex;flex-direction:column;gap:3px;align-items:flex-start}
+.pv{display:flex;gap:12px;flex-wrap:wrap;justify-content:center}
+.pv canvas{border-radius:50%;background:#000;width:180px;height:180px}
+.meter{height:8px;background:#12141c;border-radius:6px;overflow:hidden;margin:6px 0}
+.meter i{display:block;height:100%;background:var(--ac2)}
+.warn{color:#ff8f8f;font-size:12px}
+.ok{color:#8fe3a8;font-size:12px}
+ol{margin:0;padding-left:18px;color:var(--mu);font-size:13px}
+</style>
+</head>
+<body>
+<header>
+  <h1>ui2 Theme Designer</h1>
+  <span class="sub">Draw each piece, see it on a round screen, export a folder the player reads. Nothing leaves your browser.</span>
+</header>
+<main>
+<div>
+  <section>
+    <h2>Theme</h2>
+    <div class="row">
+      <label>Name <input type="text" id="tname" value="My Theme" maxlength="39"></label>
+      <label>Author <input type="text" id="tauthor" value="" maxlength="31"></label>
+      <label>Colours <select id="tmode"><option value="fixed">Fixed (these exact colours)</option><option value="adaptive">Adaptive (the cover tints it)</option></select></label>
+    </div>
+    <div id="fixedBox" style="margin-top:10px">
+      <div class="colors" id="roles"></div>
+    </div>
+    <div id="adaptBox" style="margin-top:10px;display:none" class="row">
+      <label>Base <input type="color" id="abase" value="#0e0f13"></label>
+      <label>Accent <input type="color" id="aacc" value="#ff5fa8"></label>
+      <label><input type="checkbox" id="aauto" checked> accent follows the cover</label>
+      <label>Tint depth <input type="number" id="adepth" value="100" min="0" max="200" style="width:70px"></label>
+    </div>
+    <div id="cwarn" class="warn" style="margin-top:6px"></div>
+  </section>
+
+  <section>
+    <h2>Pieces</h2>
+    <div class="tabs" id="tabs"></div>
+    <div class="grid" id="grid"></div>
+  </section>
+
+  <section>
+    <h2>Template sheet (draw everything on one sheet)</h2>
+    <div class="sub" style="margin-bottom:8px">Download the template, draw inside each labelled box in any paint program, hide the white paper and the outlines, keep the four black corner squares, and export a transparent PNG. Paint magenta (255,0,255) where the theme colour should fill (darker magenta = shading); transparent pixels stay transparent (export with alpha); everything else is drawn exactly as painted. Upload it here, or send it to the slicer script. A layered PSD template comes with the tools.</div>
+    <div class="row">
+      <button id="atlasTpl">Download template sheet (.png)</button>
+      <label>Upload your sheet <input type="file" id="atlasUp" accept="image/*"></label>
+    </div>
+    <div id="atlasMsg" class="sub" style="margin-top:6px"></div>
+  </section>
+</div>
+
+<div>
+  <section>
+    <h2>Preview (the round screen)</h2>
+    <div class="pv"><canvas id="pv1" width="360" height="360"></canvas><canvas id="pv2" width="360" height="360"></canvas></div>
+    <div class="sub" style="margin-top:6px;text-align:center">Pieces you have not drawn show the stock look (shaded grey here).</div>
+  </section>
+  <section>
+    <h2>Export</h2>
+    <div class="meter"><i id="meterBar" style="width:0"></i></div>
+    <div id="meterTxt" class="sub"></div>
+    <div id="expWarn" class="warn"></div>
+    <div class="row" style="margin-top:8px">
+      <button id="exportBtn">Download theme (.zip)</button>
+    </div>
+    <ol style="margin-top:10px">
+      <li>Unzip it, so you have a folder named after your theme.</li>
+      <li>Copy that folder into <b>Themes</b> on the player's card.</li>
+      <li>Open Themes on the player; the new bubble appears.</li>
+    </ol>
+    <div class="sub" style="margin-top:8px"><span id="limText"></span></div>
+  </section>
+</div>
+</main>
+
+<script>
+"use strict";
+/* ---------- the slots: generated from elements.json (the registry), the same one the template and the slicer use ---------- */
+const REG = /*@REGISTRY@*/null;
+const S = REG.elements.filter(e => e.status !== 'soon').map(e => { const o = { g: e.group, id: e.id, label: e.label, file: e.file, kind: e.kind, w: e.w, h: e.h, note: e.where };
+  if (e.kind === 'nine') { o.slice = e.slice; o.pw = e.w; o.ph = e.h; const m = REG.sheet.mid_store; o.w = Math.min(e.w, 2 * e.slice + m); o.h = Math.min(e.h, 2 * e.slice + m); }
+  if (e.id === 'bg') o.sizes = [[120, 120], [180, 180], [240, 240]]; return o; });
+const GROUPS = [...new Set(S.map(s => s.g))];
+const ROLES = REG.roles;
+const LIM = REG.limits; setTimeout(() => { const e = document.getElementById('limText'); if (e) e.textContent = 'Limits the player enforces: ' + Math.round(LIM.file_bytes / 1024) + ' KB per file (atlas.u2i ' + Math.round(LIM.atlas_bytes / 1024) + ' KB), ' + Math.round(LIM.total_bytes / 1048576) + ' MB total, plain files only. For an atlas use tools/theme/u2pack.py.'; });
+
+/* ---------- state ---------- */
+const st = {}; // id -> { src: ImageBitmap|HTMLCanvasElement|null, canvas (rendered), w, h, slice, sizeIdx }
+S.forEach(s => st[s.id] = { src: null, canvas: null, w: s.w, h: s.h, slice: s.slice || 0 });
+let group = GROUPS[0];
+
+/* ---------- helpers ---------- */
+const $ = id => document.getElementById(id);
+function renderSlot(s) {
+  const q = st[s.id]; if (!q.src) { q.canvas = null; return; }
+  const c = document.createElement('canvas'); c.width = q.w; c.height = q.h; const x = c.getContext('2d');
+  x.imageSmoothingQuality = 'high';
+  const sw = q.src.width, sh = q.src.height;
+  if (s.kind === 'nine') x.drawImage(q.src, 0, 0, q.w, q.h);                       // nine-slices are stretched to their size
+  else { const k = Math.max(q.w / sw, q.h / sh), dw = sw * k, dh = sh * k; x.drawImage(q.src, (q.w - dw) / 2, (q.h - dh) / 2, dw, dh); } // cover-crop
+  q.canvas = c;
+}
+function pixels(c) { return c.getContext('2d').getImageData(0, 0, c.width, c.height).data; }
+function encodeU2IM(s) {
+  const q = st[s.id], c = q.canvas, w = c.width, h = c.height, px = pixels(c);
+  if (s.kind === 'preview') { const u = c.toDataURL('image/jpeg', .88), bin = atob(u.split(',')[1]), o = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) o[i] = bin.charCodeAt(i); return o; }
+  const fmt = s.kind === 'bg' ? 0 : s.kind === 'mask' ? 2 : 1, bpp = fmt === 0 ? 2 : fmt === 1 ? 4 : 1;
+  const out = new Uint8Array(12 + w * h * bpp), dv = new DataView(out.buffer);
+  out.set([0x55, 0x32, 0x49, 0x4d]); dv.setUint16(4, w, true); dv.setUint16(6, h, true); out[8] = fmt; out[9] = s.kind === 'nine' ? q.slice : 0;
+  let o = 12, anyAlpha = false;
+  if (fmt === 2) for (let i = 0; i < w * h; i++) if (px[i * 4 + 3] < 250) { anyAlpha = true; break; }
+  for (let i = 0; i < w * h; i++) {
+    const r = px[i * 4], g = px[i * 4 + 1], b = px[i * 4 + 2], a = px[i * 4 + 3];
+    if (fmt === 0) { dv.setUint16(o, ((r >> 3) << 11) | ((g >> 2) << 5) | (b >> 3), true); o += 2; }
+    else if (fmt === 1) { dv.setUint32(o, ((a << 24) | (r << 16) | (g << 8) | b) >>> 0, true); o += 4; }
+    else { out[o++] = anyAlpha ? a : Math.round(0.299 * r + 0.587 * g + 0.114 * b); }
+  }
+  return out;
+}
+/* a tiny zip writer (stored, no compression) */
+const CRC = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+const crc32 = b => { let c = 0xffffffff; for (let i = 0; i < b.length; i++) c = CRC[(c ^ b[i]) & 255] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; };
+function zip(files) {
+  const enc = new TextEncoder(), parts = [], cen = []; let off = 0;
+  for (const f of files) {
+    const nm = enc.encode(f.name), d = f.data, crc = crc32(d), lh = new DataView(new ArrayBuffer(30));
+    lh.setUint32(0, 0x04034b50, true); lh.setUint16(4, 20, true); lh.setUint16(8, 0, true); lh.setUint32(14, crc, true); lh.setUint32(18, d.length, true); lh.setUint32(22, d.length, true); lh.setUint16(26, nm.length, true);
+    parts.push(new Uint8Array(lh.buffer), nm, d);
+    const ch = new DataView(new ArrayBuffer(46)); ch.setUint32(0, 0x02014b50, true); ch.setUint16(4, 20, true); ch.setUint16(6, 20, true); ch.setUint32(16, crc, true); ch.setUint32(20, d.length, true); ch.setUint32(24, d.length, true); ch.setUint16(28, nm.length, true); ch.setUint32(42, off, true);
+    cen.push(new Uint8Array(ch.buffer), nm); off += 30 + nm.length + d.length;
+  }
+  let cs = 0; cen.forEach(p => cs += p.length);
+  const end = new DataView(new ArrayBuffer(22)); end.setUint32(0, 0x06054b50, true); end.setUint16(8, files.length, true); end.setUint16(10, files.length, true); end.setUint32(12, cs, true); end.setUint32(16, off, true);
+  return new Blob([...parts, ...cen, new Uint8Array(end.buffer)], { type: 'application/zip' });
+}
+const slug = s => (s || 'theme').replace(/[^A-Za-z0-9 _-]/g, '').trim().replace(/^\.+/, '') || 'theme';
+
+/* ---------- colours / json ---------- */
+function buildJson() {
+  const o = { format_version: REG.format_version, name: $('tname').value || 'Theme', author: $('tauthor').value || '', colors: { mode: $('tmode').value } };
+  if (o.colors.mode === 'fixed') ROLES.forEach(r => o.colors[r[0]] = $('c_' + r[0]).value);
+  else { o.colors.base = $('abase').value; o.colors.accent = $('aauto').checked ? 'auto' : $('aacc').value; o.colors.depth = +$('adepth').value; }
+  return JSON.stringify(o, null, 1);
+}
+const lum = h => { const c = [1, 3, 5].map(i => parseInt(h.substr(i, 2), 16) / 255).map(v => v <= .03928 ? v / 12.92 : Math.pow((v + .055) / 1.055, 2.4)); return .2126 * c[0] + .7152 * c[1] + .0722 * c[2]; };
+const cr = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + .05) / (Math.min(x, y) + .05); };
+function colourCheck() {
+  let m = '';
+  if ($('tmode').value === 'fixed') { const bg = $('c_bg').value; if (cr($('c_text').value, bg) < 3) m = 'Text is hard to read on that background (the player will refuse this theme).'; else if (cr($('c_mute').value, bg) < 2) m = 'Muted text is hard to read on that background (the player will refuse this theme).'; }
+  $('cwarn').textContent = m; return !m;
+}
+
+/* ---------- UI: roles ---------- */
+$('roles').innerHTML = ROLES.map(r => `<div><label>${r[1]}</label><input type="color" id="c_${r[0]}" value="${r[2]}"></div>`).join('');
+$('tmode').onchange = () => { $('fixedBox').style.display = $('tmode').value === 'fixed' ? '' : 'none'; $('adaptBox').style.display = $('tmode').value === 'fixed' ? 'none' : ''; refresh(); };
+document.querySelectorAll('input,select').forEach(e => e.addEventListener('input', () => { if (!e.closest('.card') && e.type !== 'file') refresh(); }));
+
+/* ---------- UI: tabs + cards ---------- */
+function drawTabs() {
+  $('tabs').innerHTML = '';
+  GROUPS.forEach(g => { const t = document.createElement('div'); t.className = 'tab' + (g === group ? ' on' : ''); const n = S.filter(s => s.g === g && st[s.id].src).length, tot = S.filter(s => s.g === g).length; t.textContent = g + ' ' + n + '/' + tot; t.onclick = () => { group = g; drawTabs(); drawGrid(); }; $('tabs').appendChild(t); });
+}
+async function loadFile(s, file) {
+  if (!file || !file.type.startsWith('image/')) return;
+  const bmp = await createImageBitmap(file); st[s.id].src = bmp; renderSlot(s); drawGrid(); drawTabs(); refresh();
+}
+function nineStretch(s, scale) {
+  const q = st[s.id], c = document.createElement('canvas'); const W = s.pw, H = s.ph; c.width = W; c.height = H; const x = c.getContext('2d'); if (!q.canvas) return c;
+  const src = q.canvas, m = q.slice, sw = src.width, sh = src.height, md = Math.min(m, W / 2, H / 2);
+  const X = [0, md, W - md, W], Y = [0, md, H - md, H], SX = [0, m, sw - m, sw], SY = [0, m, sh - m, sh];
+  for (let j = 0; j < 3; j++) for (let i = 0; i < 3; i++) x.drawImage(src, SX[i], SY[j], SX[i + 1] - SX[i], SY[j + 1] - SY[j], X[i], Y[j], X[i + 1] - X[i], Y[j + 1] - Y[j]);
+  return c;
+}
+function drawGrid() {
+  const g = $('grid'); g.innerHTML = '';
+  S.filter(s => s.g === group).forEach(s => {
+    const q = st[s.id], d = document.createElement('div'); d.className = 'card';
+    const kb = q.canvas ? Math.round((12 + q.w * q.h * (s.kind === 'bg' ? 2 : s.kind === 'mask' ? 1 : 4)) / 1024 * 10) / 10 : 0;
+    d.innerHTML = `<b>${s.label}</b><small>${s.file} · ${q.w}×${q.h}${kb ? ' · ' + kb + ' KB' : ''}</small><div class="thumb"></div><small>${s.note || ''}</small><div class="row act"></div>`;
+    const th = d.querySelector('.thumb');
+    if (q.canvas) { const v = s.kind === 'nine' ? nineStretch(s) : q.canvas; v.style.width = (v.width * (v.width < 64 ? 2 : 1)) + 'px'; v.style.maxWidth = '100%'; th.appendChild(v); }
+    else th.innerHTML = '<span class="sub">drop an image here</span>';
+    const act = d.querySelector('.act');
+    const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'image/*'; inp.style.maxWidth = '150px'; inp.onchange = () => loadFile(s, inp.files[0]); act.appendChild(inp);
+    if (q.src) { const cl = document.createElement('button'); cl.className = 'ghost'; cl.textContent = 'Clear'; cl.onclick = () => { q.src = null; q.canvas = null; drawGrid(); drawTabs(); refresh(); }; act.appendChild(cl); }
+    if (s.kind === 'nine') { const l = document.createElement('label'); l.innerHTML = 'Corner px '; const n = document.createElement('input'); n.type = 'number'; n.min = 1; n.max = Math.floor(Math.min(q.w, q.h) / 2) - 1; n.value = q.slice; n.style.width = '60px'; n.oninput = () => { q.slice = Math.max(1, Math.min(+n.max, +n.value || 1)); const v = th.querySelector('canvas'); if (v) { v.replaceWith(nineStretch(s)); } refresh(); }; l.appendChild(n); act.appendChild(l); }
+    if (s.sizes) { const l = document.createElement('label'); l.innerHTML = 'Size '; const sel = document.createElement('select'); s.sizes.forEach((z, i) => { const o = document.createElement('option'); o.value = i; o.textContent = z[0] + '×' + z[1]; if (z[0] === q.w) o.selected = true; sel.appendChild(o); }); sel.onchange = () => { q.w = s.sizes[sel.value][0]; q.h = s.sizes[sel.value][1]; renderSlot(s); drawGrid(); refresh(); }; l.appendChild(sel); act.appendChild(l); }
+    ['dragover', 'dragenter'].forEach(ev => d.addEventListener(ev, e => { e.preventDefault(); d.classList.add('drop'); }));
+    ['dragleave', 'drop'].forEach(ev => d.addEventListener(ev, e => { e.preventDefault(); d.classList.remove('drop'); }));
+    d.addEventListener('drop', e => { const f = e.dataTransfer.files[0]; loadFile(s, f); });
+    g.appendChild(d);
+  });
+}
+
+/* ---------- preview ---------- */
+function stock(x, w, h, col) { x.fillStyle = col || 'rgba(255,255,255,.12)'; x.fillRect(0, 0, w, h); }
+function drawStockPill(x, px, py, pw, ph, col) { x.fillStyle = col; x.beginPath(); x.roundRect(px, py, pw, ph, Math.min(ph / 2, 16)); x.fill(); }
+function put(x, id, px, py, pw, ph, fb) {
+  const s = S.find(z => z.id === id), q = st[id];
+  if (q.canvas) { if (s.kind === 'nine') { const c = nineStretch(Object.assign({}, s, { pw: pw, ph: ph })); x.drawImage(c, px, py); } else x.drawImage(q.canvas, px, py, pw, ph); }
+  else if (fb) fb(x, px, py, pw, ph);
+}
+function maskedArt(x, id, cx, cy, r, circle) {
+  const q = st[id], c = document.createElement('canvas'); c.width = c.height = r * 2; const k = c.getContext('2d');
+  const g = k.createLinearGradient(0, 0, r * 2, r * 2); g.addColorStop(0, '#ff8a5c'); g.addColorStop(1, '#5a2a8a'); k.fillStyle = g; k.fillRect(0, 0, r * 2, r * 2);
+  k.globalCompositeOperation = 'destination-in';
+  if (q.canvas) { const t = q.canvas, m = document.createElement('canvas'); m.width = t.width; m.height = t.height; const mc = m.getContext('2d'), im = mc.createImageData(t.width, t.height), px = pixels(t); let anyA = false; for (let i = 0; i < t.width * t.height; i++) if (px[i * 4 + 3] < 250) { anyA = true; break; } for (let i = 0; i < t.width * t.height; i++) { im.data[i * 4 + 3] = anyA ? px[i * 4 + 3] : Math.round(.299 * px[i * 4] + .587 * px[i * 4 + 1] + .114 * px[i * 4 + 2]); } mc.putImageData(im, 0, 0); k.drawImage(m, 0, 0, r * 2, r * 2); }
+  else { k.beginPath(); if (circle) k.arc(r, r, r, 0, 7); else k.roundRect(0, 0, r * 2, r * 2, r * .12); k.fill(); }
+  x.drawImage(c, cx - r, cy - r);
+}
+function preview() {
+  const bgc = $('tmode').value === 'fixed' ? $('c_bg').value : $('abase').value;
+  const roles = {}; ROLES.forEach(r => roles[r[0]] = $('tmode').value === 'fixed' ? $('c_' + r[0]).value : r[2]);
+  const a1 = $('tmode').value === 'fixed' ? roles.a1 : (document.getElementById('aacc').value), tx = roles.text, surf = roles.surf;
+  const A = $('pv1').getContext('2d'), B = $('pv2').getContext('2d');
+  [A, B].forEach(x => { x.clearRect(0, 0, 360, 360); x.save(); x.beginPath(); x.arc(180, 180, 180, 0, 7); x.clip(); x.fillStyle = bgc; x.fillRect(0, 0, 360, 360); const b = st.bg; if (b.canvas) x.drawImage(b.canvas, 0, 0, 360, 360); });
+  /* menu */
+  A.font = '600 26px system-ui'; A.fillStyle = roles.mute; A.fillText('Music', 42, 112); A.fillText('Now Playing', 46, 218);
+  put(A, 'menusel', 38, 140, 279, 48, (x, px, py, pw, ph) => { const g = x.createLinearGradient(px, 0, px + pw, 0); g.addColorStop(0, a1); g.addColorStop(1, roles.a2); x.fillStyle = g; x.beginPath(); x.roundRect(px, py, pw, ph, 4); x.fill(); });
+  A.fillStyle = '#10121a'; A.font = '700 28px system-ui'; A.fillText('Home', 64, 174);
+  for (let i = 0; i < 8; i++) { const on = i === 1, sz = 6 * (on ? 1.2 : 1); const dx = 344, dy = 120 + i * 13; if (on && st.doton.canvas) A.drawImage(st.doton.canvas, dx - sz, dy - sz, sz * 2, sz * 2); else if (!on && st.dotoff.canvas) A.drawImage(st.dotoff.canvas, dx - 3, dy - 3, 6, 6); else { A.fillStyle = on ? a1 : roles.line; A.beginPath(); A.arc(dx, dy, on ? 4 : 3, 0, 7); A.fill(); } }
+  put(A, 'mini', 83, 296, 194, 42, (x, px, py, pw, ph) => drawStockPill(x, px, py, pw, ph, '#000000f2'));
+  maskedArt(A, 'mask_song', 112, 317, 15, true); A.fillStyle = tx; A.font = '600 16px system-ui'; A.fillText('Glass Hours', 138, 323);
+  /* tabs */
+  [['Albums', 1], ['Artists', 0], ['Genres', 0]].forEach((t, i) => { put(A, t[1] ? 'tabon' : 'taboff', 62 + i * 82, 55, 75, 26, (x, px, py, pw, ph) => drawStockPill(x, px, py, pw, ph, t[1] ? tx : surf)); A.fillStyle = t[1] ? bgc : tx; A.font = '600 13px system-ui'; A.textAlign = 'center'; A.fillText(t[0], 62 + i * 82 + 37, 73); A.textAlign = 'left'; });
+  /* now playing */
+  maskedArt(B, 'mask_album', 180, 150, 140, true);
+  put(B, 'prev', 52, 142, 64, 64, (x, px, py, pw, ph) => { x.fillStyle = 'rgba(0,0,0,.55)'; x.beginPath(); x.arc(px + 32, py + 32, 32, 0, 7); x.fill(); });
+  put(B, 'next', 244, 142, 64, 64, (x, px, py, pw, ph) => { x.fillStyle = 'rgba(0,0,0,.55)'; x.beginPath(); x.arc(px + 32, py + 32, 32, 0, 7); x.fill(); });
+  put(B, 'pause', 136, 136, 88, 88, (x, px, py, pw, ph) => { x.fillStyle = 'rgba(0,0,0,.55)'; x.beginPath(); x.arc(px + 44, py + 44, 44, 0, 7); x.fill(); x.fillStyle = '#fff'; x.fillRect(px + 30, py + 26, 10, 36); x.fillRect(px + 48, py + 26, 10, 36); });
+  put(B, 'npbox', 88, 230, 184, 131, (x, px, py, pw, ph) => drawStockPill(x, px, py, pw, ph, 'rgba(10,10,14,.8)'));
+  B.fillStyle = '#fff'; B.font = '700 18px system-ui'; B.textAlign = 'center'; B.fillText('Glass Hours', 180, 262); B.fillStyle = a1; B.font = '14px system-ui'; B.fillText('Marlow Vane', 180, 284); B.textAlign = 'left';
+  [A, B].forEach(x => x.restore());
+}
+
+/* ---------- meter / export ---------- */
+function files() {
+  const base = slug($('tname').value), out = [{ name: base + '/theme.json', data: new TextEncoder().encode(buildJson()) }];
+  S.forEach(s => { const q = st[s.id]; if (!q.canvas) return; out.push({ name: base + '/' + s.file, data: encodeU2IM(s) }); });   // one file per piece; the atlas is built by tools/theme/u2pack.py (the only packer)
+  return out;
+}
+function meter() {
+  const f = files(); let tot = 0, bad = '';
+  f.forEach(x => { tot += x.data.length; if (x.data.length > (x.name.endsWith('/atlas.u2i') ? LIM.atlas_bytes : /\/bg(_[a-z]+)?\.u2i$/.test(x.name) ? LIM.backdrop_bytes : LIM.file_bytes)) bad = x.name.split('/').slice(1).join('/') + ' is too big'; });
+  const root = f.filter(x => x.name.split('/').length === 2).length;
+  if (!bad && tot > LIM.total_bytes) bad = 'The theme is over 1 MB';
+  if (!bad && root > LIM.root_entries) bad = 'More than 24 files in the theme folder';
+  $('meterBar').style.width = Math.min(100, tot / LIM.total_bytes * 100) + '%'; $('meterTxt').textContent = (tot / 1024).toFixed(1) + ' KB of 1024 KB · ' + f.length + ' files';
+  $('expWarn').textContent = bad; return !bad;
+}
+function refresh() { colourCheck(); preview(); meter(); }
+function saveBlob(o){const b=o.data instanceof Blob?o.data:new Blob([o.data]),a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=o.filename;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000);return Promise.resolve()}
+$('exportBtn').onclick = async () => {
+  if (!meter()) return; if (!colourCheck()) { if (!confirm) return; }
+  const blob = zip(files()), fname = slug($('tname').value) + '.zip';
+  try { await saveBlob({ filename: fname, data: blob }); $('expWarn').textContent = ''; } catch (e) { $('expWarn').textContent = e && e.code === 'declined' ? 'Download cancelled.' : 'Could not save: ' + (e && e.message || e); }
+};
+
+/* ---------- the artist template sheet (the same layout u2layout.py uses; tools/theme/layout_test.js checks they agree) ---------- */
+function sheetLayout() {
+  const bleedPx = e => { const k = e.bleed; if (!k) return [0, 0]; const m = (k - 1) / 2; if (e.kind === 'nine') { const b = Math.min(Math.floor(m * Math.min(e.w, e.h) + .5), 48); return [b, b]; } return [Math.floor(m * e.w + .5), Math.floor(m * e.h + .5)]; };
+  const sh = REG.sheet, S3 = sh.scale, M = sh.margin, G = sh.gap, LH = sh.label_h, MK = sh.mark, W = sh.dims.parts[0], H = sh.dims.parts[1];
+  const cells = {}, labels = {}, order = [], swatches = {}, bl = {}; labels._palette = [M, M]; const sw = 84;   // positions come from the registry (pack_layout.py): nothing is re-packed here
+  REG.roles.forEach((r, i) => swatches[r[0]] = [M + G + i * (sw + G), M + LH, sw, sw]);
+  REG.elements.filter(e => (e.sheet || 'parts') === 'parts').forEach(e => { const bp = bleedPx(e), Se = e.scale || S3, w = (e.w + 2 * bp[0]) * Se, h = (e.h + 2 * bp[1]) * Se, px = e.pos[0], py = e.pos[1];
+    labels[e.id] = [px, py]; cells[e.id] = [px, py + LH, w, h]; bl[e.id] = bp; order.push(e.id); });
+  const c = MK / 2 + 8;
+  return { W, H, S: S3, mark: MK, bl, cells, labels, swatches, order, marks: [[c, c], [W - c, c], [c, H - c], [W - c, H - c]] };
+}
+$('atlasTpl').onclick = async () => {
+  const L = sheetLayout(), c = document.createElement('canvas'); c.width = L.W; c.height = L.H; const x = c.getContext('2d');
+  x.fillStyle = '#fff'; x.fillRect(0, 0, L.W, L.H); x.fillStyle = '#000'; L.marks.forEach(m => x.fillRect(m[0] - L.mark / 2, m[1] - L.mark / 2, L.mark + 1, L.mark + 1));
+  x.font = '15px sans-serif'; x.fillStyle = '#505050'; x.fillText('COLOURS: fill each square (bg, row, surf, line, text, mute, a1, a2). Leave empty to let the cover tint the theme.', L.labels._palette[0], L.labels._palette[1] + 16);
+  x.setLineDash([8, 6]); x.strokeStyle = '#888'; Object.entries(L.swatches).forEach(([k, r]) => { x.strokeRect(r[0] + .5, r[1] + .5, r[2], r[3]); x.fillText(k, r[0] + 4, r[1] + r[3] + 16); });
+  REG.elements.filter(e => (e.sheet || 'parts') === 'parts').forEach(e => { const r = L.cells[e.id], lb = L.labels[e.id]; x.fillStyle = '#1e1e1e'; x.fillText(e.label + (e.status === 'soon' ? '  (not active yet: leave empty)' : ''), lb[0], lb[1] + 14); x.fillStyle = '#707070'; x.fillText(e.w + 'x' + e.h + ' px, drawn at ' + L.S + 'x', lb[0], lb[1] + 34);
+    x.strokeStyle = e.kind === 'nine' ? '#3c78e6' : '#e63c6e'; x.strokeRect(r[0] + .5, r[1] + .5, r[2] - 1, r[3] - 1);
+    if (e.kind === 'nine') { const s = e.slice * L.S; x.strokeStyle = 'rgba(60,120,230,.55)'; [r[0] + s, r[0] + r[2] - s].forEach(xx => { x.beginPath(); x.moveTo(xx, r[1]); x.lineTo(xx, r[1] + r[3]); x.stroke(); }); [r[1] + s, r[1] + r[3] - s].forEach(yy => { x.beginPath(); x.moveTo(r[0], yy); x.lineTo(r[0] + r[2], yy); x.stroke(); }); } });
+  const blob = await new Promise(r => c.toBlob(r, 'image/png')); 
+  try { await saveBlob({ filename: 'ui2-template.png', data: blob }); } catch (e) { $('atlasMsg').textContent = e && e.code === 'declined' ? 'Cancelled.' : 'Could not save.'; }
+};
+$('atlasUp').onchange = async () => {   // a finished sheet (PNG with the paper and guide hidden, marks visible) is cut into the pieces
+  const f = $('atlasUp').files[0]; if (!f) return; const bmp = await createImageBitmap(f), L = sheetLayout(), k = bmp.width / L.W; let n = 0;
+  if (Math.abs(bmp.height / k - L.H) > 6) { $('atlasMsg').textContent = 'The sheet is not the template\u2019s shape (same width to height ratio, marks in the corners). Nothing changed.'; return; }
+  const cut = (r, w, h) => { const c = document.createElement('canvas'); c.width = Math.round(r[2] * k); c.height = Math.round(r[3] * k); c.getContext('2d').drawImage(bmp, r[0] * k, r[1] * k, r[2] * k, r[3] * k, 0, 0, c.width, c.height); return c; };
+  const ink = c => { const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; for (let i = 3; i < d.length; i += 4) if (d[i] > 8) return true; return false; };
+  Object.entries(L.swatches).forEach(([role, r]) => { const c = cut([r[0] + 20, r[1] + 20, r[2] - 40, r[3] - 40]); if (ink(c)) { const d = c.getContext('2d').getImageData(c.width >> 1, c.height >> 1, 1, 1).data; $('c_' + role).value = '#' + [d[0], d[1], d[2]].map(v => v.toString(16).padStart(2, '0')).join(''); } });
+  REG.elements.filter(e => (e.sheet || 'parts') === 'parts').forEach(e => { const bp = L.bl[e.id], cl = L.cells[e.id], c = cut([cl[0] + bp[0] * L.S, cl[1] + bp[1] * L.S, e.w * L.S, e.h * L.S]); if (!ink(c)) return; const s = S.find(z => z.id === e.id); st[e.id].src = c; renderSlot(s); n++; });
+  $('atlasMsg').textContent = n + ' pieces cut from the sheet; empty boxes are left alone. The sheet must have transparency (hide the paper layer).';
+  drawGrid(); drawTabs(); refresh();
+};
+
+drawTabs(); drawGrid(); refresh();
+</script>
+</body>
+</html>

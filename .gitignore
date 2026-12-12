@@ -130,3 +130,4 @@ build/release/
 *.log
 *.tmp
 .DS_Store
+tools/theme/u2t_check

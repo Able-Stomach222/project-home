@@ -43,6 +43,28 @@ static int         g_un_source; static unsigned g_un_attempt;
 static int         g_un_cast;          /* the list shows the Cast queue */
 
 static void un_rebuild(void);
+static lv_obj_t *g_un_root;
+static lv_color_t g_un_tint, g_un_tint2;
+/* YT-Music style: the screen takes a dark mix of the current cover's average colour. */
+static void un_apply_tint(const char *path){
+    int rgb = path && path[0] ? mdb_song_accent(path) : 0;
+    lv_color_t base = TC(CANVAS);
+    lv_color_t c = rgb > 0 ? theme_color_from_rgb((uint32_t)rgb) : TC(ACCENT_PRIMARY);   /* cached cover colour, else the live album accent */
+    g_un_tint  = theme_tint(c, base, 90);
+    g_un_tint2 = theme_tint(c, base, 140);
+    fprintf(stderr, "upnext tint: db_accent=%d path=%s\n", rgb, path ? path : "(null)");
+    if(g_un_root) lv_obj_set_style_bg_color(g_un_root, g_un_tint, 0);
+}
+
+/* Shared by screenmgr: take the same dark cover-colour mix on the other list/menu screens. */
+void ui_tint_root(lv_obj_t *root){
+    if(!root) return;
+    track_state_t st; ipc_get_state(&st);
+    int rgb = (st.have_track && st.path[0]) ? mdb_song_accent(st.path) : 0;
+    lv_color_t c = rgb > 0 ? theme_color_from_rgb((uint32_t)rgb) : TC(ACCENT_PRIMARY);
+    lv_obj_set_style_bg_color(root, theme_tint(c, TC(CANVAS), 90), 0);
+    lv_obj_set_style_bg_opa(root, LV_OPA_COVER, 0);
+}
 
 static void un_fmt_dur(int ms, char *out, size_t n){
     if(ms <= 0){ out[0] = 0; return; }
@@ -155,23 +177,31 @@ static void un_add_row(int i){
     int cur = (i == 0);
     lv_obj_t *r = lv_button_create(g_un_list);
     lv_obj_remove_style_all(r);
-    lv_obj_set_size(r, 268, 52);
-    lv_obj_set_style_radius(r, 10, 0);
-    lv_obj_set_style_bg_color(r, (cur ? TC(SURFACE_RAISED) : TC(SURFACE)), 0);
-    lv_obj_set_style_bg_opa(r, cur ? LV_OPA_COVER : LV_OPA_50, 0);
+    lv_obj_set_size(r, 310, 72);                                /* queue-big row: prototype 430x100 at 0.72 */
+    lv_obj_set_style_radius(r, 8, 0);
+    lv_obj_set_style_bg_color(r, g_un_tint2, 0);
+    lv_obj_set_style_bg_opa(r, cur ? LV_OPA_COVER : LV_OPA_TRANSP, 0);
     lv_obj_set_style_bg_color(r, TC(RAISED_PRESSED), LV_STATE_PRESSED);
     lv_obj_clear_flag(r, LV_OBJ_FLAG_SCROLLABLE);
     ui_on(r, un_edit_open, LV_EVENT_LONG_PRESSED, (void *)(intptr_t)i, "upnext.edit", UI_CORE);
     ui_on(r, un_row_cb, LV_EVENT_CLICKED, (void *)(intptr_t)i, "upnext.un_row", UI_CORE);
 
+    { lv_obj_t *th = lv_obj_create(r);                          /* thumb block: that song's cached cover colour */
+      lv_obj_remove_style_all(th);
+      lv_obj_set_size(th, 56, 56); lv_obj_set_pos(th, 8, 8);
+      lv_obj_set_style_radius(th, 8, 0);
+      int trgb = q->path[0] ? mdb_song_accent(q->path) : 0;
+      lv_obj_set_style_bg_color(th, trgb > 0 ? theme_color_from_rgb((uint32_t)trgb) : TC(SURFACE_RAISED), 0);
+      lv_obj_set_style_bg_opa(th, LV_OPA_COVER, 0);
+      lv_obj_clear_flag(th, LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_SCROLLABLE); }
     lv_obj_t *t = lv_label_create(r);                           /* title (may be non-Latin) */
     if(cur && !g_un_cast){
         g_un_title = t;
         track_state_t st; ipc_get_state(&st); un_update_title(&st);
     } else lv_label_set_text(t, q->title[0] ? q->title : "Untitled");
     lv_label_set_long_mode(t, LV_LABEL_LONG_DOT);
-    lv_obj_set_pos(t, 14, 6); lv_obj_set_size(t, 186, 21);
-    lv_obj_set_style_text_font(t, TF(USER_16), 0);
+    lv_obj_set_pos(t, 72, 10); lv_obj_set_size(t, 224, 26);
+    lv_obj_set_style_text_font(t, TF(USER_20), 0);
     lv_obj_set_style_text_color(t, TC(TEXT_PRIMARY), 0);
 
     lv_obj_t *s = lv_label_create(r);                           /* artist; "Now Playing" on the current row */
@@ -181,22 +211,16 @@ static void un_add_row(int i){
         else if(g_un_view.fl[i] & CQ_F_ISO) subtitle = "SACD ISO can't be beamed";
         else if(g_un_view.fl[i] & CQ_F_CUE) subtitle = "CUE track can't be beamed";
     }
-    lv_label_set_text(s, subtitle);
+    char dur[12]; un_fmt_dur(q->dur_ms, dur, sizeof dur);
+    char sub[200];
+    if(!cur && dur[0] && subtitle && subtitle[0]) snprintf(sub, sizeof sub, "%s \xE2\x80\xA2 %s", subtitle, dur);
+    else snprintf(sub, sizeof sub, "%s", subtitle ? subtitle : "");
+    lv_label_set_text(s, sub);
     lv_label_set_long_mode(s, LV_LABEL_LONG_DOT);
-    lv_obj_set_pos(s, 14, 28); lv_obj_set_size(s, 186, 17);
+    lv_obj_set_pos(s, 72, 40); lv_obj_set_size(s, 224, 20);
     lv_obj_set_style_text_font(s, cur ? TF(UI_14) : TF(USER_14), 0);
     lv_obj_set_style_text_color(s, cur ? TC(ACCENT_PRIMARY) : TC(TEXT_MUTED), 0);
 
-    char dur[12]; un_fmt_dur(q->dur_ms, dur, sizeof dur);
-    if(dur[0]){
-        lv_obj_t *d = lv_label_create(r);                       /* length, right-aligned */
-        lv_label_set_text(d, dur);
-        lv_obj_set_pos(d, 202, 17); lv_obj_set_size(d, 54, 18);
-        lv_obj_set_style_text_align(d, LV_TEXT_ALIGN_RIGHT, 0);
-        lv_obj_set_style_text_font(d, TF(UI_12), 0);
-        lv_obj_set_style_text_color(d, TC(TEXT_MUTED), 0);
-        kit_row_value(r, t, s, d, KIT_VALUE_DURATION);
-    }
 }
 
 static void un_footer(void){
@@ -260,6 +284,7 @@ static void un_rebuild_cast(cw *w){
 static void un_rebuild(void){
     un_edit_close();
     if(!g_un_list) return;
+    { track_state_t ts; ipc_get_state(&ts); un_apply_tint(ts.have_track ? ts.path : NULL); }
     un_fill_stop();
     g_un_title = NULL;
     lv_obj_clean(g_un_list);
@@ -299,18 +324,20 @@ static void un_watch_cb(lv_timer_t *t){
 }
 
 void upnext_create(lv_obj_t *root){
+    g_un_root = root;
     lv_obj_set_style_bg_color(root, TC(CANVAS), 0);
     lv_obj_set_style_bg_opa(root, LV_OPA_COVER, 0);
+    lv_obj_set_style_bg_color(root, TC(CANVAS), 0);
     ui_header(root, "Up Next");
 
     g_un_list = lv_obj_create(root);
     lv_obj_remove_style_all(g_un_list);
-    lv_obj_set_pos(g_un_list, 30, 72); lv_obj_set_size(g_un_list, 300, 272);
+    lv_obj_set_pos(g_un_list, 25, 72); lv_obj_set_size(g_un_list, 310, 272);
     lv_obj_set_style_pad_bottom(g_un_list, 44, 0);                 /* last row scrolls clear of the round bezel */
     lv_obj_set_style_bg_opa(g_un_list, LV_OPA_TRANSP, 0);
     lv_obj_set_flex_flow(g_un_list, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_flex_align(g_un_list, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-    lv_obj_set_style_pad_row(g_un_list, 6, 0);
+    lv_obj_set_style_pad_row(g_un_list, 4, 0);
     lv_obj_set_scroll_dir(g_un_list, LV_DIR_VER);
     lv_obj_set_scrollbar_mode(g_un_list, LV_SCROLLBAR_MODE_OFF);
     lv_obj_add_flag(g_un_list, LV_OBJ_FLAG_SCROLL_MOMENTUM);

@@ -1,0 +1,1367 @@
+{
+ "format_version": 3,
+ "limits": {
+  "total_bytes": 4718592,
+  "file_bytes": 307200,
+  "atlas_bytes": 425984,
+  "atlas_max_side": 320,
+  "root_entries": 24,
+  "icon_entries": 64,
+  "json_bytes": 4096,
+  "max_side": 360,
+  "backdrop_bytes": 270336
+ },
+ "sheet": {
+  "scale": 2,
+  "width": 3800,
+  "margin": 100,
+  "gap": 36,
+  "label_h": 46,
+  "mark": 44,
+  "mid_store": 2,
+  "bleed": 2.5,
+  "bleed_nine_cap": 48,
+  "dims": {
+   "parts": [
+    3800,
+    3812
+   ],
+   "screens": [
+    3800,
+    1878
+   ]
+  },
+  "groups": {
+   "parts": [
+    {
+     "name": "Backgrounds and art",
+     "pos": [
+      100,
+      290
+     ],
+     "w": 1770
+    },
+    {
+     "name": "Menu",
+     "pos": [
+      1930,
+      290
+     ],
+     "w": 1770
+    },
+    {
+     "name": "Now Playing",
+     "pos": [
+      100,
+      900
+     ],
+     "w": 1770
+    },
+    {
+     "name": "Library",
+     "pos": [
+      1930,
+      1012
+     ],
+     "w": 1770
+    },
+    {
+     "name": "Album and artist pages",
+     "pos": [
+      1930,
+      1582
+     ],
+     "w": 1770
+    },
+    {
+     "name": "Queue",
+     "pos": [
+      100,
+      1956
+     ],
+     "w": 1770
+    },
+    {
+     "name": "USB DAC",
+     "pos": [
+      1930,
+      2182
+     ],
+     "w": 1770
+    },
+    {
+     "name": "Popups and messages",
+     "pos": [
+      1930,
+      2922
+     ],
+     "w": 1770
+    },
+    {
+     "name": "Lock screen",
+     "pos": [
+      100,
+      3056
+     ],
+     "w": 1770
+    },
+    {
+     "name": "Indicator Dots",
+     "pos": [
+      1930,
+      3396
+     ],
+     "w": 1770
+    }
+   ],
+   "screens": [
+    {
+     "name": "Screens",
+     "pos": [
+      100,
+      100
+     ],
+     "w": 3600
+    }
+   ]
+  },
+  "sheet_w": 3800,
+  "adjacent": [
+   [
+    "home",
+    "homef"
+   ],
+   [
+    "mask_song",
+    "mask_artist",
+    "mask_album"
+   ]
+  ],
+  "swaps": [
+   [
+    "qgrip",
+    "aptrkoff"
+   ]
+  ]
+ },
+ "roles": [
+  [
+   "bg",
+   "Background",
+   "#0e0f13"
+  ],
+  [
+   "row",
+   "Row",
+   "#16171d"
+  ],
+  [
+   "surf",
+   "Surface",
+   "#1d1f29"
+  ],
+  [
+   "line",
+   "Lines",
+   "#2b2e3d"
+  ],
+  [
+   "text",
+   "Text",
+   "#f2f3f8"
+  ],
+  [
+   "mute",
+   "Muted text",
+   "#9ea3b8"
+  ],
+  [
+   "a1",
+   "Accent 1",
+   "#ff5fa8"
+  ],
+  [
+   "a2",
+   "Accent 2",
+   "#ffc247"
+  ]
+ ],
+ "elements": [
+  {
+   "id": "bg",
+   "group": "Backgrounds and art",
+   "label": "Background picture",
+   "kind": "bg",
+   "file": "bg.u2i",
+   "w": 180,
+   "h": 180,
+   "fmt": "rgb565",
+   "where": "Fills the whole screen behind everything (replaces the cover glow). Drawn at 180x180, shown at 2x.",
+   "status": "live",
+   "pos": [
+    1468,
+    364
+   ]
+  },
+  {
+   "id": "preview",
+   "group": "Backgrounds and art",
+   "label": "Preview picture",
+   "kind": "preview",
+   "file": "preview.jpg",
+   "w": 192,
+   "h": 192,
+   "fmt": "jpeg",
+   "where": "The picture shown on the Themes page. Any art you like, square.",
+   "status": "live",
+   "pos": [
+    1048,
+    364
+   ]
+  },
+  {
+   "id": "mask_song",
+   "group": "Backgrounds and art",
+   "label": "Song art shape",
+   "kind": "mask",
+   "file": "mask_song.u2i",
+   "w": 64,
+   "h": 64,
+   "fmt": "a8",
+   "where": "White shows the picture, black (or transparent) cuts it away. Replaces the rounded corners.",
+   "status": "live",
+   "pos": [
+    100,
+    364
+   ]
+  },
+  {
+   "id": "mask_album",
+   "group": "Backgrounds and art",
+   "label": "Album art shape",
+   "kind": "mask",
+   "file": "mask_album.u2i",
+   "w": 64,
+   "h": 64,
+   "fmt": "a8",
+   "where": "White shows the picture, black (or transparent) cuts it away. Replaces the rounded corners.",
+   "status": "live",
+   "pos": [
+    732,
+    364
+   ]
+  },
+  {
+   "id": "mask_artist",
+   "group": "Backgrounds and art",
+   "label": "Artist art shape",
+   "kind": "mask",
+   "file": "mask_artist.u2i",
+   "w": 64,
+   "h": 64,
+   "fmt": "a8",
+   "where": "White shows the picture, black (or transparent) cuts it away. Replaces the rounded corners.",
+   "status": "live",
+   "pos": [
+    416,
+    364
+   ]
+  },
+  {
+   "id": "rndart",
+   "group": "Backgrounds and art",
+   "label": "Random album cover art",
+   "kind": "sprite",
+   "file": "icons/rndart_100.u2i",
+   "w": 100,
+   "h": 100,
+   "fmt": "argb",
+   "where": "The picture on the \"Random album\" card in the album flow. Exactly 100x100 px, full colour; it is turned in 3D with the other covers.",
+   "status": "live",
+   "pos": [
+    100,
+    574
+   ]
+  },
+  {
+   "id": "menusel",
+   "group": "Menu",
+   "label": "Menu selector",
+   "kind": "nine",
+   "file": "icons/nine_menusel.u2i",
+   "w": 279,
+   "h": 48,
+   "fmt": "argb",
+   "slice": 18,
+   "where": "The highlighted row in the main menu. Draw it at its real size; the corners (18 px) stay, the middle stretches.",
+   "status": "live",
+   "bleed": 2.5,
+   "pos": [
+    1930,
+    364
+   ]
+  },
+  {
+   "id": "menurow",
+   "group": "Menu",
+   "label": "Menu row (not selected)",
+   "kind": "nine",
+   "file": "icons/nine_menurow.u2i",
+   "w": 254,
+   "h": 38,
+   "fmt": "argb",
+   "slice": 12,
+   "where": "Behind each unselected row of the menu and Genres.",
+   "status": "live",
+   "bleed": 2.5,
+   "pos": [
+    1930,
+    686
+   ]
+  },
+  {
+   "id": "home",
+   "group": "Menu",
+   "label": "Menu: Home glyph (outline)",
+   "kind": "sprite",
+   "file": "icons/home_24.u2i",
+   "w": 24,
+   "h": 20,
+   "fmt": "argb",
+   "where": "The house beside Home when it is off-centre. Exactly 24x20 px. A picture with any magenta is tinted as a whole in the text colour and flips dark inside the selector.",
+   "status": "live",
+   "bleed": 2.5,
+   "pos": [
+    2590,
+    686
+   ],
+   "scale": 4
+  },
+  {
+   "id": "homef",
+   "group": "Menu",
+   "label": "Menu: Home glyph (filled)",
+   "kind": "sprite",
+   "file": "icons/homef_24.u2i",
+   "w": 24,
+   "h": 20,
+   "fmt": "argb",
+   "where": "The house as it reaches the selector (fades in over the outline). Exactly 24x20 px. Same tinting.",
+   "status": "live",
+   "bleed": 2.5,
+   "pos": [
+    2906,
+    686
+   ],
+   "scale": 4
+  },
+  {
+   "id": "mini",
+   "group": "Menu",
+   "label": "Now Playing pill",
+   "kind": "nine",
+   "file": "icons/nine_mini.u2i",
+   "w": 194,
+   "h": 42,
+   "fmt": "argb",
+   "slice": 16,
+   "where": "The pill at the bottom of the menu. Draw it at its real size; the corners (16 px) stay, the middle stretches.",
+   "status": "live",
+   "bleed": 2.5,
+   "pos": [
+    2668,
+    364
+   ]
+  },
+  {
+   "id": "miniskip",
+   "group": "Menu",
+   "label": "Now Playing pill: skip button",
+   "kind": "sprite",
+   "file": "icons/miniskip_33.u2i",
+   "w": 33,
+   "h": 33,
+   "fmt": "argb",
+   "where": "The round skip button at the right end of the Now Playing pill (menu bottom, Genres). Disc and glyph in one picture, exactly 33 px. Cutout (format 3): magenta (255,0,255) areas take the text colour; drawn colours stay as drawn; transparent = see-through.",
+   "status": "live",
+   "role": "text",
+   "bleed": 2.5,
+   "pos": [
+    3222,
+    364
+   ],
+   "scale": 4
+  },
+  {
+   "id": "play",
+   "group": "Now Playing",
+   "label": "Play button",
+   "kind": "sprite",
+   "file": "icons/play_88.u2i",
+   "w": 88,
+   "h": 88,
+   "fmt": "argb",
+   "where": "The button as one picture, exactly 88 px. Cutout (format 3): magenta (255,0,255) areas take the text colour (like Previous/Next); drawn colours stay as drawn; transparent = see-through. A darker magenta darkens the fill. White, grey and black are ordinary colours. Draw a coloured disc behind a white glyph if you want a button.",
+   "status": "live",
+   "role": "text",
+   "bleed": 2.5,
+   "pos": [
+    696,
+    974
+   ]
+  },
+  {
+   "id": "pause",
+   "group": "Now Playing",
+   "label": "Pause button",
+   "kind": "sprite",
+   "file": "icons/pause_88.u2i",
+   "w": 88,
+   "h": 88,
+   "fmt": "argb",
+   "where": "The button as one picture, exactly 88 px. Cutout (format 3): magenta (255,0,255) areas take the text colour (like Previous/Next); drawn colours stay as drawn; transparent = see-through. A darker magenta darkens the fill. White, grey and black are ordinary colours. Draw a coloured disc behind a white glyph if you want a button.",
+   "status": "live",
+   "role": "text",
+   "bleed": 2.5,
+   "pos": [
+    1172,
+    974
+   ]
+  },
+  {
+   "id": "prev",
+   "group": "Now Playing",
+   "label": "Previous button",
+   "kind": "sprite",
+   "file": "icons/prev_64.u2i",
+   "w": 64,
+   "h": 64,
+   "fmt": "argb",
+   "where": "Disc and glyph in one picture, exactly 64 px. Cutout (format 3): magenta (255,0,255) areas take the text colour; drawn colours stay as drawn; transparent = see-through.",
+   "status": "live",
+   "role": "text",
+   "bleed": 2.5,
+   "pos": [
+    100,
+    1510
+   ]
+  },
+  {
+   "id": "next",
+   "group": "Now Playing",
+   "label": "Next button",
+   "kind": "sprite",
+   "file": "icons/next_64.u2i",
+   "w": 64,
+   "h": 64,
+   "fmt": "argb",
+   "where": "Disc and glyph in one picture, exactly 64 px. Cutout (format 3): magenta (255,0,255) areas take the text colour; drawn colours stay as drawn; transparent = see-through.",
+   "status": "live",
+   "role": "text",
+   "bleed": 2.5,
+   "pos": [
+    456,
+    1510
+   ]
+  },
+  {
+   "id": "clockpill",
+   "group": "Now Playing",
+   "label": "Clock pill",
+   "kind": "nine",
+   "file": "icons/nine_clockpill.u2i",
+   "w": 100,
+   "h": 34,
+   "fmt": "argb",
+   "slice": 16,
+   "where": "The dark pill with the clock and battery at the top of Now Playing.",
+   "status": "live",
+   "bleed": 2.5,
+   "pos": [
+    1128,
+    1496
+   ],
+   "role": "ovl"
+  },
+  {
+   "id": "battery",
+   "group": "Now Playing",
+   "label": "Battery cutout",
+   "kind": "sprite",
+   "file": "icons/battery_36.u2i",
+   "w": 36,
+   "h": 16,
+   "fmt": "argb",
+   "status": "live",
+   "where": "ONE flat picture, 36x16. Magenta (255,0,255) = the area the player fills with the charge (left to right; darker magenta darkens it). Any other colour (white, grey, black too) = shown exactly as drawn. Transparent = nothing. The Disc bends it along the curved island.",
+   "role": "charge",
+   "pos": [
+    1128,
+    1750
+   ],
+   "scale": 4
+  },
+  {
+   "id": "npbox",
+   "group": "Now Playing",
+   "label": "Now Playing info box",
+   "kind": "nine",
+   "file": "icons/nine_npbox.u2i",
+   "w": 184,
+   "h": 131,
+   "fmt": "argb",
+   "slice": 16,
+   "where": "The box holding the title and artist. Draw it at its real size; the corners (16 px) stay, the middle stretches.",
+   "status": "live",
+   "bleed": 2.5,
+   "pos": [
+    100,
+    974
+   ],
+   "role": "ovl"
+  },
+  {
+   "id": "rimknob",
+   "group": "Now Playing",
+   "label": "Rim ring dot",
+   "kind": "sprite",
+   "file": "icons/rimknob_14.u2i",
+   "w": 14,
+   "h": 14,
+   "fmt": "argb",
+   "where": "The dot that rides the progress ring. Exactly 14x14 px; it grows while you drag it. Magenta takes the text colour.",
+   "status": "live",
+   "role": "text",
+   "bleed": 2.5,
+   "pos": [
+    1468,
+    1496
+   ],
+   "scale": 4
+  },
+  {
+   "id": "bubble",
+   "group": "Now Playing",
+   "label": "Rim letter bubble",
+   "kind": "nine",
+   "file": "icons/nine_bubble.u2i",
+   "w": 46,
+   "h": 40,
+   "fmt": "argb",
+   "slice": 12,
+   "where": "The bubble that shows the letter while you scrub the rim. Draw it at its real size; the corners (12 px) stay, the middle stretches.",
+   "status": "live",
+   "role": "text",
+   "bleed": 2.5,
+   "pos": [
+    812,
+    1496
+   ]
+  },
+  {
+   "id": "tabon",
+   "group": "Library",
+   "label": "Tab (selected)",
+   "kind": "nine",
+   "file": "icons/nine_tabon.u2i",
+   "w": 75,
+   "h": 26,
+   "fmt": "argb",
+   "slice": 12,
+   "where": "Albums / Artists / Genres tabs. Draw it at its real size; the corners (12 px) stay, the middle stretches.",
+   "status": "live",
+   "role": "text",
+   "bleed": 2.5,
+   "pos": [
+    2336,
+    1086
+   ]
+  },
+  {
+   "id": "taboff",
+   "group": "Library",
+   "label": "Tab",
+   "kind": "nine",
+   "file": "icons/nine_taboff.u2i",
+   "w": 75,
+   "h": 26,
+   "fmt": "argb",
+   "slice": 12,
+   "where": "Unselected tab. Draw it at its real size; the corners (12 px) stay, the middle stretches.",
+   "status": "live",
+   "role": "surf",
+   "bleed": 2.5,
+   "pos": [
+    2336,
+    1300
+   ]
+  },
+  {
+   "id": "albbar",
+   "group": "Library",
+   "label": "Speed Dial album bar",
+   "kind": "nine",
+   "file": "icons/nine_albbar.u2i",
+   "w": 89,
+   "h": 22,
+   "fmt": "argb",
+   "slice": 6,
+   "where": "The dark bar under a Speed Dial album. Draw it at its real size; the corners (6 px) stay, the middle stretches.",
+   "status": "live",
+   "bleed": 2.5,
+   "pos": [
+    2968,
+    1086
+   ]
+  },
+  {
+   "id": "albtag",
+   "group": "Library",
+   "label": "Speed Dial ALBUM tag",
+   "kind": "nine",
+   "file": "icons/nine_albtag.u2i",
+   "w": 43,
+   "h": 13,
+   "fmt": "argb",
+   "slice": 6,
+   "where": "The small ALBUM tag. Draw it at its real size; the corners (6 px) stay, the middle stretches.",
+   "status": "live",
+   "bleed": 2.5,
+   "pos": [
+    2968,
+    1280
+   ]
+  },
+  {
+   "id": "dialframe",
+   "group": "Library",
+   "label": "Speed Dial tile frame",
+   "kind": "nine",
+   "file": "icons/nine_dialframe.u2i",
+   "w": 89,
+   "h": 89,
+   "fmt": "argb",
+   "slice": 12,
+   "where": "A frame over each Speed Dial tile. Leave the middle transparent so the cover shows.",
+   "status": "live",
+   "bleed": 2.5,
+   "pos": [
+    1930,
+    1086
+   ]
+  },
+  {
+   "id": "dialdoton",
+   "group": "Library",
+   "label": "Speed Dial dot: current page",
+   "kind": "sprite",
+   "file": "icons/dialdoton_12.u2i",
+   "w": 12,
+   "h": 12,
+   "fmt": "argb",
+   "where": "The page marker under the Speed Dial for the page you are on. Exactly 12 px. Falls back to the Dot: current picture.",
+   "status": "live",
+   "bleed": 2.5,
+   "pos": [
+    2652,
+    1086
+   ],
+   "scale": 4
+  },
+  {
+   "id": "dialdotoff",
+   "group": "Library",
+   "label": "Speed Dial dot: other pages",
+   "kind": "sprite",
+   "file": "icons/dialdotoff_12.u2i",
+   "w": 12,
+   "h": 12,
+   "fmt": "argb",
+   "where": "The page marker under the Speed Dial for the other pages. Exactly 12 px. Falls back to the Dot: other picture.",
+   "status": "live",
+   "bleed": 2.5,
+   "pos": [
+    2652,
+    1288
+   ],
+   "scale": 4
+  },
+  {
+   "id": "pbtn",
+   "group": "Album and artist pages",
+   "label": "Play / Shuffle button",
+   "kind": "nine",
+   "file": "icons/nine_pbtn.u2i",
+   "w": 86,
+   "h": 40,
+   "fmt": "argb",
+   "slice": 16,
+   "where": "The pill behind Shuffle and Play on album and artist pages. Draw it at its real size; the corners (16 px) stay, the middle stretches.",
+   "status": "live",
+   "bleed": 2.5,
+   "pos": [
+    2998,
+    1656
+   ]
+  },
+  {
+   "id": "shuffle",
+   "group": "Album and artist pages",
+   "label": "Shuffle glyph",
+   "kind": "sprite",
+   "file": "icons/shuffle_22.u2i",
+   "w": 22,
+   "h": 22,
+   "fmt": "argb",
+   "where": "The crossed arrows on the Shuffle button. Exactly 22 px. A picture with any magenta is tinted as a whole in the button's ink colour.",
+   "status": "live",
+   "bleed": 2.5,
+   "pos": [
+    2682,
+    1656
+   ],
+   "scale": 4
+  },
+  {
+   "id": "playsm",
+   "group": "Album and artist pages",
+   "label": "Play glyph (small)",
+   "kind": "sprite",
+   "file": "icons/playsm_23.u2i",
+   "w": 23,
+   "h": 23,
+   "fmt": "argb",
+   "where": "The triangle on the album / artist Play button. Exactly 23 px. A picture with any magenta is tinted as a whole in the button's ink colour.",
+   "status": "live",
+   "bleed": 2.5,
+   "pos": [
+    2366,
+    1656
+   ],
+   "scale": 4
+  },
+  {
+   "id": "dotsbtn",
+   "group": "Album and artist pages",
+   "label": "Three dots button",
+   "kind": "sprite",
+   "file": "icons/dotsbtn_40.u2i",
+   "w": 40,
+   "h": 40,
+   "fmt": "argb",
+   "where": "The round button behind the \"...\" on the album page, drawn behind the symbol. Exactly 40 px.",
+   "status": "live",
+   "bleed": 2.5,
+   "pos": [
+    1930,
+    1656
+   ],
+   "scale": 4
+  },
+  {
+   "id": "dots",
+   "group": "Album and artist pages",
+   "label": "Three dots symbol",
+   "kind": "sprite",
+   "file": "icons/dots_19.u2i",
+   "w": 19,
+   "h": 19,
+   "fmt": "argb",
+   "where": "The \"...\" symbol on song rows and the album page. Exactly 19 px. A picture with any magenta is tinted as a whole.",
+   "status": "live",
+   "bleed": 2.5,
+   "pos": [
+    3326,
+    1656
+   ],
+   "scale": 4
+  },
+  {
+   "id": "qrow",
+   "group": "Queue",
+   "label": "Queue row card",
+   "kind": "nine",
+   "file": "icons/nine_qrow.u2i",
+   "w": 310,
+   "h": 68,
+   "fmt": "argb",
+   "slice": 12,
+   "where": "Behind every song in the queue. Draw it at its real size; corners (12 px) stay, the middle stretches.",
+   "status": "live",
+   "role": "row",
+   "bleed": 2.5,
+   "pos": [
+    100,
+    2030
+   ]
+  },
+  {
+   "id": "qrowon",
+   "group": "Queue",
+   "label": "Queue row card (now playing)",
+   "kind": "nine",
+   "file": "icons/nine_qrowon.u2i",
+   "w": 310,
+   "h": 68,
+   "fmt": "argb",
+   "slice": 12,
+   "where": "Behind the song that is playing in the queue; fades in over the normal row card. Draw it at its real size; the corners (12 px) stay, the middle stretches.",
+   "status": "live",
+   "role": "a1",
+   "bleed": 2.5,
+   "pos": [
+    948,
+    2030
+   ]
+  },
+  {
+   "id": "qgrab",
+   "group": "Queue",
+   "label": "Queue grab bar",
+   "kind": "nine",
+   "file": "icons/nine_qgrab.u2i",
+   "w": 40,
+   "h": 6,
+   "fmt": "argb",
+   "slice": 2,
+   "where": "The small bar at the top of the queue you pull down to close it.",
+   "status": "live",
+   "role": "text",
+   "bleed": 2.5,
+   "pos": [
+    1098,
+    2862
+   ]
+  },
+  {
+   "id": "qgrip",
+   "group": "Queue",
+   "label": "Queue drag handle (two bars)",
+   "kind": "sprite",
+   "file": "icons/qgrip_19.u2i",
+   "w": 19,
+   "h": 14,
+   "fmt": "argb",
+   "where": "The two bars at the right of every queue row; drag them to reorder. Exactly 19x14 px. Magenta takes the muted colour.",
+   "status": "live",
+   "role": "mute",
+   "bleed": 2.5,
+   "pos": [
+    1414,
+    2634
+   ],
+   "scale": 4
+  },
+  {
+   "id": "qnext",
+   "group": "Queue",
+   "label": "Play next (swipe / menu)",
+   "kind": "sprite",
+   "file": "icons/qnext_22.u2i",
+   "w": 22,
+   "h": 22,
+   "fmt": "argb",
+   "where": "The Play next glyph on the swipe-right row action. Exactly 22 px. Magenta = tinted as a whole.",
+   "status": "live",
+   "bleed": 2.5,
+   "pos": [
+    100,
+    2440
+   ],
+   "scale": 4
+  },
+  {
+   "id": "qend",
+   "group": "Queue",
+   "label": "Add to queue (swipe / menu)",
+   "kind": "sprite",
+   "file": "icons/qend_22.u2i",
+   "w": 22,
+   "h": 22,
+   "fmt": "argb",
+   "where": "The Add to queue glyph on the swipe-left row action. Exactly 22 px. Magenta = tinted as a whole.",
+   "status": "live",
+   "bleed": 2.5,
+   "pos": [
+    416,
+    2440
+   ],
+   "scale": 4
+  },
+  {
+   "id": "trash",
+   "group": "Queue",
+   "label": "Delete / remove",
+   "kind": "sprite",
+   "file": "icons/trash_22.u2i",
+   "w": 22,
+   "h": 22,
+   "fmt": "argb",
+   "where": "The Delete glyph on swipe-to-remove (queue, suggestions, mini player). Exactly 22 px. Magenta = tinted as a whole.",
+   "status": "live",
+   "bleed": 2.5,
+   "pos": [
+    732,
+    2440
+   ],
+   "scale": 4
+  },
+  {
+   "id": "chipon",
+   "group": "Queue",
+   "label": "Queue chip (selected)",
+   "kind": "nine",
+   "file": "icons/nine_chipon.u2i",
+   "w": 121,
+   "h": 29,
+   "fmt": "argb",
+   "slice": 12,
+   "where": "AUTO / RANDOM / ARTIST, selected. Draw it at its real size; the corners (12 px) stay, the middle stretches.",
+   "status": "live",
+   "role": "a2",
+   "bleed": 2.5,
+   "pos": [
+    1048,
+    2440
+   ]
+  },
+  {
+   "id": "chipoff",
+   "group": "Queue",
+   "label": "Queue chip",
+   "kind": "nine",
+   "file": "icons/nine_chipoff.u2i",
+   "w": 121,
+   "h": 29,
+   "fmt": "argb",
+   "slice": 12,
+   "where": "AUTO / RANDOM / ARTIST. Draw it at its real size; the corners (12 px) stay, the middle stretches.",
+   "status": "live",
+   "role": "surf",
+   "bleed": 2.5,
+   "pos": [
+    732,
+    2746
+   ]
+  },
+  {
+   "id": "aptrkon",
+   "group": "Queue",
+   "label": "Auto Play container (on)",
+   "kind": "nine",
+   "file": "icons/nine_aptrkon.u2i",
+   "w": 51,
+   "h": 22,
+   "fmt": "argb",
+   "slice": 8,
+   "where": "The track of the Auto Play container. Draw it at its real size; the corners (8 px) stay, the middle stretches.",
+   "status": "live",
+   "role": "a2",
+   "bleed": 2.5,
+   "pos": [
+    1414,
+    2440
+   ]
+  },
+  {
+   "id": "aptrkoff",
+   "group": "Queue",
+   "label": "Auto Play container (off)",
+   "kind": "nine",
+   "file": "icons/nine_aptrkoff.u2i",
+   "w": 51,
+   "h": 22,
+   "fmt": "argb",
+   "slice": 8,
+   "where": "The track of the Auto Play container. Draw it at its real size; the corners (8 px) stay, the middle stretches.",
+   "status": "live",
+   "role": "surf",
+   "bleed": 2.5,
+   "pos": [
+    1098,
+    2668
+   ]
+  },
+  {
+   "id": "apknobon",
+   "group": "Queue",
+   "label": "Auto Play knob (on)",
+   "kind": "sprite",
+   "file": "icons/apknobon_18.u2i",
+   "w": 18,
+   "h": 18,
+   "fmt": "argb",
+   "where": "Disc and glyph in one picture, exactly 18 px.",
+   "status": "live",
+   "bleed": 2.5,
+   "pos": [
+    100,
+    2746
+   ],
+   "scale": 4
+  },
+  {
+   "id": "apknoboff",
+   "group": "Queue",
+   "label": "Auto Play knob (off)",
+   "kind": "sprite",
+   "file": "icons/apknoboff_18.u2i",
+   "w": 18,
+   "h": 18,
+   "fmt": "argb",
+   "where": "Disc and glyph in one picture, exactly 18 px.",
+   "status": "live",
+   "bleed": 2.5,
+   "pos": [
+    416,
+    2746
+   ],
+   "scale": 4
+  },
+  {
+   "id": "usbon",
+   "group": "USB DAC",
+   "label": "USB DAC button (on)",
+   "kind": "sprite",
+   "file": "icons/usbon_108.u2i",
+   "w": 108,
+   "h": 108,
+   "fmt": "argb",
+   "where": "Disc and glyph in one picture, exactly 108 px. Cutout (format 3): magenta (255,0,255) areas take the second accent colour; drawn colours stay as drawn; transparent = see-through.",
+   "status": "live",
+   "role": "a2",
+   "bleed": 2.5,
+   "pos": [
+    1930,
+    2256
+   ]
+  },
+  {
+   "id": "usboff",
+   "group": "USB DAC",
+   "label": "USB DAC button (off)",
+   "kind": "sprite",
+   "file": "icons/usboff_108.u2i",
+   "w": 108,
+   "h": 108,
+   "fmt": "argb",
+   "where": "Disc and glyph in one picture, exactly 108 px. Cutout (format 3): magenta (255,0,255) areas take the muted colour; drawn colours stay as drawn; transparent = see-through.",
+   "status": "live",
+   "role": "mute",
+   "bleed": 2.5,
+   "pos": [
+    2506,
+    2256
+   ]
+  },
+  {
+   "id": "usbchip",
+   "group": "USB DAC",
+   "label": "All sources chip",
+   "kind": "nine",
+   "file": "icons/nine_usbchip.u2i",
+   "w": 130,
+   "h": 31,
+   "fmt": "argb",
+   "slice": 15,
+   "where": "The pill under the USB button.",
+   "status": "live",
+   "role": "surf",
+   "bleed": 2.5,
+   "pos": [
+    3082,
+    2256
+   ]
+  },
+  {
+   "id": "poprow",
+   "group": "Popups and messages",
+   "label": "Popup button (Cancel)",
+   "kind": "nine",
+   "file": "icons/nine_poprow.u2i",
+   "w": 115,
+   "h": 45,
+   "fmt": "argb",
+   "slice": 16,
+   "where": "The Cancel button in the Clear-queue question.",
+   "status": "live",
+   "role": "surf",
+   "bleed": 2.5,
+   "pos": [
+    2476,
+    2996
+   ]
+  },
+  {
+   "id": "toast",
+   "group": "Popups and messages",
+   "label": "Message toast",
+   "kind": "nine",
+   "file": "icons/nine_toast.u2i",
+   "w": 166,
+   "h": 32,
+   "fmt": "argb",
+   "slice": 10,
+   "where": "The short message that appears near the bottom.",
+   "status": "live",
+   "bleed": 2.5,
+   "pos": [
+    2878,
+    2996
+   ]
+  },
+  {
+   "id": "toast_big",
+   "group": "Popups and messages",
+   "label": "Error toast",
+   "kind": "nine",
+   "file": "icons/nine_toast_big.u2i",
+   "w": 173,
+   "h": 55,
+   "fmt": "argb",
+   "slice": 14,
+   "where": "The longer message that names a file and a number when a theme is refused.",
+   "status": "live",
+   "bleed": 2.5,
+   "pos": [
+    1930,
+    2996
+   ]
+  },
+  {
+   "id": "revbtn",
+   "group": "Popups and messages",
+   "label": "Undo button",
+   "kind": "sprite",
+   "file": "icons/revbtn_43.u2i",
+   "w": 43,
+   "h": 43,
+   "fmt": "argb",
+   "where": "The round undo button that appears after a theme change.",
+   "status": "live",
+   "pos": [
+    3342,
+    2996
+   ],
+   "scale": 4
+  },
+  {
+   "id": "lockchev",
+   "group": "Lock screen",
+   "label": "Lock: swipe-down chevron",
+   "kind": "sprite",
+   "file": "icons/lockchev_14.u2i",
+   "w": 14,
+   "h": 7,
+   "fmt": "argb",
+   "where": "Three of these fade down the right edge of the lock screen; exactly 14x7 px.",
+   "status": "live",
+   "bleed": 2.5,
+   "pos": [
+    956,
+    3130
+   ],
+   "scale": 4
+  },
+  {
+   "id": "lockhint",
+   "group": "Lock screen",
+   "label": "Lock: unlock hint",
+   "kind": "sprite",
+   "file": "icons/lockhint_164.u2i",
+   "w": 164,
+   "h": 30,
+   "fmt": "argb",
+   "where": "Shown when the lock screen is tapped or swiped; replaces the stock \"Swipe down to unlock\" words. Draw the words yourself, in any language. Exactly 164x30 px.",
+   "status": "live",
+   "bleed": 2.5,
+   "scale": 2,
+   "pos": [
+    100,
+    3130
+   ]
+  },
+  {
+   "id": "doton",
+   "group": "Indicator Dots",
+   "label": "Dot: current",
+   "kind": "sprite",
+   "file": "icons/doton_16.u2i",
+   "w": 16,
+   "h": 16,
+   "fmt": "argb",
+   "where": "Disc and glyph in one picture, exactly 16 px.",
+   "status": "live",
+   "bleed": 2.5,
+   "pos": [
+    1930,
+    3470
+   ],
+   "scale": 4
+  },
+  {
+   "id": "dotoff",
+   "group": "Indicator Dots",
+   "label": "Dot: other",
+   "kind": "sprite",
+   "file": "icons/dotoff_16.u2i",
+   "w": 16,
+   "h": 16,
+   "fmt": "argb",
+   "where": "Disc and glyph in one picture, exactly 16 px.",
+   "status": "live",
+   "bleed": 2.5,
+   "pos": [
+    2246,
+    3470
+   ],
+   "scale": 4
+  },
+  {
+   "id": "bg_menu",
+   "group": "Screens",
+   "label": "Menu / lists backdrop",
+   "kind": "bg",
+   "file": "bg_menu.u2i",
+   "w": 360,
+   "h": 360,
+   "fmt": "rgb565",
+   "sheet": "screens",
+   "where": "The menu and sub-lists (Music, Settings\u2026) sit on this. Falls back to the plain background picture. Drawn at the Disc's own 360x360.",
+   "status": "live",
+   "pos": [
+    100,
+    174
+   ]
+  },
+  {
+   "id": "bg_genres",
+   "group": "Screens",
+   "label": "Browse backdrop",
+   "kind": "bg",
+   "file": "bg_genres.u2i",
+   "w": 360,
+   "h": 360,
+   "fmt": "rgb565",
+   "sheet": "screens",
+   "where": "Genres, albums, artists lists. Drawn at the Disc's own 360x360.",
+   "status": "live",
+   "pos": [
+    100,
+    976
+   ]
+  },
+  {
+   "id": "bg_queue",
+   "group": "Screens",
+   "label": "Queue backdrop",
+   "kind": "bg",
+   "file": "bg_queue.u2i",
+   "w": 360,
+   "h": 360,
+   "fmt": "rgb565",
+   "sheet": "screens",
+   "where": "The Playing next screen. Drawn at the Disc's own 360x360.",
+   "status": "live",
+   "pos": [
+    856,
+    174
+   ]
+  },
+  {
+   "id": "bg_usb",
+   "group": "Screens",
+   "label": "USB backdrop",
+   "kind": "bg",
+   "file": "bg_usb.u2i",
+   "w": 360,
+   "h": 360,
+   "fmt": "rgb565",
+   "sheet": "screens",
+   "where": "The USB DAC screen. Drawn at the Disc's own 360x360.",
+   "status": "live",
+   "pos": [
+    856,
+    976
+   ]
+  },
+  {
+   "id": "bg_now",
+   "group": "Screens",
+   "label": "Now Playing backdrop",
+   "kind": "bg",
+   "file": "bg_now.u2i",
+   "w": 360,
+   "h": 360,
+   "fmt": "rgb565",
+   "sheet": "screens",
+   "where": "Behind the cover; only visible where the cover or its shape leaves room. Drawn at the Disc's own 360x360.",
+   "status": "live",
+   "pos": [
+    1612,
+    174
+   ]
+  },
+  {
+   "id": "bg_lock",
+   "group": "Screens",
+   "label": "Lock backdrop",
+   "kind": "bg",
+   "file": "bg_lock.u2i",
+   "w": 360,
+   "h": 360,
+   "fmt": "rgb565",
+   "sheet": "screens",
+   "where": "The lock screen, behind the cover. Drawn at the Disc's own 360x360.",
+   "status": "live",
+   "pos": [
+    1612,
+    976
+   ]
+  },
+  {
+   "id": "bg_home",
+   "group": "Screens",
+   "label": "Home backdrop",
+   "kind": "bg",
+   "file": "bg_home.u2i",
+   "w": 360,
+   "h": 360,
+   "fmt": "rgb565",
+   "sheet": "screens",
+   "where": "The Home wheel. Drawn at the Disc's own 360x360.",
+   "status": "soon",
+   "pos": [
+    2368,
+    174
+   ]
+  },
+  {
+   "id": "bg_dial",
+   "group": "Screens",
+   "label": "Speed Dial backdrop",
+   "kind": "bg",
+   "file": "bg_dial.u2i",
+   "w": 360,
+   "h": 360,
+   "fmt": "rgb565",
+   "sheet": "screens",
+   "where": "Speed Dial. Drawn at the Disc's own 360x360.",
+   "status": "soon",
+   "pos": [
+    2368,
+    976
+   ]
+  }
+ ],
+ "roles_order": [
+  "bg",
+  "row",
+  "surf",
+  "line",
+  "text",
+  "mute",
+  "a1",
+  "a2"
+ ]
+}

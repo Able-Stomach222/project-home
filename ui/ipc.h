@@ -55,10 +55,12 @@ typedef struct {
     unsigned player_generation;
     unsigned seq;
     unsigned path_seq;   /* value of seq when path last CHANGED (a track-identity epoch) */
+    unsigned pos_rx_ms;  /* CLOCK_MONOTONIC ms (the lv_tick_get clock) at which the last position frame arrived */
     unsigned pos_seq;    /* value of seq when position was last reported (an a1 frame). pos_seq > path_seq
                           * means the current position was reported AFTER the current track loaded, i.e. it
                           * belongs to this track and not a stale one - used to gate audiobook checkpoints. */
 } track_state_t;
+int ipc_get_position(long *ms, unsigned *rx_ms);   /* the last reported position and when it arrived (cheap: no path copy); 0 = none yet */
 
 typedef struct {
     track_state_t state;

@@ -5,7 +5,7 @@
 #include "lvgl/lvgl.h"
 #include "ipc.h"
 #include <stdbool.h>
-enum { SCR_HOME, SCR_LIBRARY, SCR_NOWPLAYING, SCR_SETTINGS, SCR_SETTING_DETAIL, SCR_SEARCH, SCR_SAVER, SCR_QUICK, SCR_SONGINFO, SCR_NPMENU, SCR_TUNE, SCR_EQ, SCR_APPS, SCR_NPHUB, SCR_PLPICK, SCR_PLVIEW, SCR_WIFI, SCR_WIFI_INFO, SCR_BT, SCR_BT_INFO, SCR_WEATHER, SCR_LYRICS, SCR_COLORPICK, SCR_LASTFM, SCR_WORKMODE, SCR_DEBUG, SCR_FOLDER, SCR_BOOKS, SCR_CHAPTERS, SCR_SETLIST, SCR_QSCONFIG, SCR_ALBUMWALL, SCR_UPNEXT, SCR_DATETIME, SCR_CASTPICK, SCR_CUSTOM_PICKER, SCR_CUSTOM_PAGE, SCR_CUSTOM_OVERLAYS, SCR_CUSTOM_FONT, SCR_CUSTOM_PREVIEW, SCR_DEVICE_NAMES, SCR_COUNT };
+enum { SCR_HOME, SCR_LIBRARY, SCR_NOWPLAYING, SCR_SETTINGS, SCR_SETTING_DETAIL, SCR_SEARCH, SCR_SAVER, SCR_QUICK, SCR_SONGINFO, SCR_NPMENU, SCR_TUNE, SCR_EQ, SCR_APPS, SCR_NPHUB, SCR_PLPICK, SCR_PLVIEW, SCR_WIFI, SCR_WIFI_INFO, SCR_BT, SCR_BT_INFO, SCR_WEATHER, SCR_LYRICS, SCR_COLORPICK, SCR_LASTFM, SCR_WORKMODE, SCR_DEBUG, SCR_FOLDER, SCR_BOOKS, SCR_CHAPTERS, SCR_SETLIST, SCR_QSCONFIG, SCR_ALBUMWALL, SCR_UPNEXT, SCR_DATETIME, SCR_CASTPICK, SCR_CUSTOM_PICKER, SCR_CUSTOM_PAGE, SCR_CUSTOM_OVERLAYS, SCR_CUSTOM_FONT, SCR_CUSTOM_PREVIEW, SCR_DEVICE_NAMES, SCR_U2HUB, SCR_U2NOW, SCR_U2ALBUM, SCR_U2ARTIST, SCR_U2QUEUE, SCR_U2DEBUG, SCR_U2GENRES, SCR_U2GENRE, SCR_U2ALIST, SCR_U2USB, SCR_U2THEMES, SCR_COUNT };
 void screens_init(void);
 void screen_show(int which);
 /* Return to the nearest visit in history, or open normally if it is absent. */
@@ -81,6 +81,17 @@ void sharp_cover_set_source(const char *path);
 void sharp_cover_request(void);
 const lv_image_dsc_t *sharp_cover_get(void);
 void sharp_cover_invalidate(void);
+int u2dev_wants_sharp(void);
+void u2dev_mouse_nav(void);
+void u2dev_lock_hint_show(void);
+void u2dev_lock_hint_drag(int dy);
+void u2dev_lock_hint(lv_obj_t *parent);  /* the image lock's one hint line */
+int u2dev_lock_mode(void);                 /* 0 stock saver, 1 Now Playing lock, 2 full image */
+lv_obj_t *u2dev_lock_build(lv_obj_t *parent);
+int u2dev_lock_stale(void);
+void u2dev_lock_tick(void);
+int saver_effective_style(void);           /* the saver style in force: the ui2 lock choice over the stock setting (6 = Now Playing lock) */
+void u2dev_sharp_changed(void);
 void ui_np_cover_changed(void);        /* rebind before shared pixels are freed */
 void ui_np_enter(void);                /* refresh on forward and back entry */
 void ui_art_retry(void);               /* re-request the current song's cover (after the SD gate opens) */
@@ -136,6 +147,15 @@ int  wifi_toggle(void);        /* Quick Settings tile short-press: flip radio + 
 void wifi_power_set(int on);  /* the one power path: the page switch and the Settings row */
 int  wifi_power_pending(void); /* a start from wifi_power_set is still waiting for the radio */
 void lastfm_open(void);                   /* Settings -> Last.fm (SCR_LASTFM) */
+void ui_tint_root(lv_obj_t *root);          /* cover-colour screen background (upnext.c) */
+void homewheel_create(lv_obj_t *root);      /* wheel-menu Home layer over the stock Home (homewheel.c) */
+void homewheel_refresh(void);
+void modes_pick(int mode);
+void u2dev_open_genre(int i); void u2dev_open_usb(void);
+int u2dev_enabled(void); void u2dev_on_wake(void); void u2dev_init(void); void u2dev_refresh(int which); void u2dev_start_tick(void);
+void u2dev_open_album(int i); void u2dev_open_artist(int i); void u2dev_open_alist(int ri, int kind); void u2dev_open_queue(void); void u2dev_open_debug(void); void u2dev_debug_create(lv_obj_t *root);   /* ui2_dev.c */
+int ui_play_song_id(int id);                /* main.c: play a library song by id */
+void miniplayer_init(void);                 /* bottom mini player pill on lv_layer_top (miniplayer.c) */
 void debug_open(void);                     /* Settings -> Device -> Debug Mode (SCR_DEBUG) */
 void debug_create(lv_obj_t *root);
 void lastfm_create(lv_obj_t *parent);
@@ -385,6 +405,10 @@ void custom_ov_feed_playing(int playing);
 /* lyrics.c */
 void lyrics_create(lv_obj_t *root);
 void lyrics_open(void);                     /* fetch current track lyrics + show */
+void lyrics_poll(lv_timer_t *t);
+/* headless lyrics for the Now Playing screen (lyrics.c): tick it while that screen shows; the rest read what it found */
+enum { LYS_IDLE, LYS_SEARCHING, LYS_SYNCED, LYS_PLAIN, LYS_NONE };
+void lyrsvc_tick(void); int lyrsvc_state(void); int lyrsvc_lines(void); const char *lyrsvc_line(int i); const char *lyrsvc_plain(void); int lyrsvc_index(void); unsigned lyrsvc_gen(void); long lyrsvc_line_ms(int i);
 void lyrics_poll(lv_timer_t *t);            /* apply a finished fetch (main thread) */
 void home_set_now_playing(const char *title, const char *artist, lv_color_t accent, bool playing);
 void home_set_receiver(const char *title, const char *artist, lv_color_t accent, bool playing);   /* the receiver owns the capsule */

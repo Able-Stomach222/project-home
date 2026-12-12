@@ -246,7 +246,7 @@ Restart to go back to the previous version.
 Couldn't save your choice. Try again.										
 Allow diskOS Updates										
 Not supported on this install										
-diskOS %s is available (you have %s). Updates are turned off in Settings. Turn on Allow diskOS Updates, or install it with the installer from github.com/b0hemia/diskos.										
+diskOS %s is available (you have %s). Updates are turned off in Settings. Turn on Allow diskOS Updates, or install it with the installer from github.com/Able-Stomach222/project-home.										
 diskOS updates										
 Couldn't discard the update										
 Discard										
@@ -503,3 +503,80 @@ Rename	重命名	重新命名	名前を変更	이름 변경	Renombrar	Renomear	R
 # Receiver return confirmation. Empty cells use the English fallback.
 Stop receiving and return to the Disc's music?					Dejar de recibir y volver a la musica del Disc?	Parar a rececao e voltar a musica do Disc?	Interrompere la ricezione e tornare alla musica del Disc?	Empfang beenden und zur Musik auf dem Disc wechseln?	Arreter la reception et revenir a la musique du Disc ?	
 Return					Volver	Voltar	Torna	Zuruck	Retour	
+# ui2 (the project HØME screens)
+Music	音乐	音樂	ミュージック	음악	Música	Música	Musica	Musik	Musique	Музыка
+Home	主页	主頁	ホーム	홈	Inicio	Início	Home	Start	Accueil	Главная
+Themes	主题	主題	テーマ	테마	Temas	Temas	Temi	Themen	Thèmes	Темы
+Apps	应用	應用程式	アプリ	앱	Apps	Apps	App	Apps	Applis	Приложения
+Random album	随机专辑	隨機專輯	ランダムアルバム	랜덤 앨범	Álbum aleatorio	Álbum aleatório	Album casuale	Zufallsalbum	Album aléatoire	Случайный альбом
+Surprise Me!	给我惊喜!	給我驚喜!	おまかせ!	깜짝 선물!	¡Sorpréndeme!	Surpreenda-me!	Sorprendimi!	Überrasch mich!	Surprends-moi !	Удиви меня!
+No genres	没有流派	沒有曲風	ジャンルなし	장르 없음	Sin géneros	Sem géneros	Nessun genere	Keine Genres	Aucun genre	Нет жанров
+No songs	没有歌曲	沒有歌曲	曲がありません	곡 없음	Sin canciones	Sem músicas	Nessun brano	Keine Titel	Aucun titre	Нет песен
+No music yet	还没有音乐	還沒有音樂	まだ曲がありません	아직 음악이 없어요	Aún no hay música	Ainda sem música	Ancora nessuna musica	Noch keine Musik	Pas encore de musique	Музыки пока нет
+Add songs, then rescan	添加歌曲后重新扫描	新增歌曲後重新掃描	曲を追加して再スキャン	곡을 추가한 뒤 다시 검색	Añade canciones y vuelve a buscar	Adicione músicas e verifique de novo	Aggiungi brani e riesegui la scansione	Titel hinzufügen, dann neu scannen	Ajoutez des titres puis relancez l'analyse	Добавьте песни и повторите поиск
+Nothing playing	没有播放内容	沒有播放內容	再生中の曲はありません	재생 중인 곡 없음	Nada en reproducción	Nada a tocar	Nessun brano in riproduzione	Keine Wiedergabe	Rien en lecture	Ничего не играет
+Pick a song in Music	在音乐中选择歌曲	在音樂中選擇歌曲	ミュージックで曲を選択	음악에서 곡을 선택하세요	Elige una canción en Música	Escolha uma música em Música	Scegli un brano in Musica	Wähle einen Titel in Musik	Choisissez un titre dans Musique	Выберите песню в Музыке
+Speed Dial	快速拨号	快速撥號	スピードダイヤル	빠른 실행	Acceso rápido	Acesso rápido	Selezione rapida	Schnellwahl	Accès rapide	Быстрый набор
+Top songs	热门歌曲	熱門歌曲	人気の曲	인기 곡	Más escuchadas	Mais tocadas	Più ascoltati	Top-Titel	Titres populaires	Топ песен
+Genre	流派	曲風	ジャンル	장르	Género	Género	Genere	Genre	Genre	Жанр
+Waiting for host	等待主机	等待主機	ホストを待機中	호스트 대기 중	Esperando al host	A aguardar o anfitrião	In attesa dell'host	Warte auf Host	En attente de l'hôte	Ожидание хоста
+Tap to turn on	点按开启	點按開啟	タップしてオン	탭하여 켜기	Toca para activar	Toque para ativar	Tocca per attivare	Zum Einschalten tippen	Touchez pour activer	Нажмите, чтобы включить
+All sources	所有来源	所有來源	すべてのソース	모든 소스	Todas las fuentes	Todas as fontes	Tutte le sorgenti	Alle Quellen	Toutes les sources	Все источники
+Currently Playing	正在播放	正在播放	再生中	지금 재생 중	En reproducción	A tocar	In riproduzione	Aktuelle Wiedergabe	En cours de lecture	Сейчас играет
+Default	默认	預設	デフォルト	기본	Predeterminado	Predefinido	Predefinito	Standard	Par défaut	По умолчанию
+List view	列表视图	清單檢視	リスト表示	목록 보기	Vista de lista	Vista em lista	Vista elenco	Listenansicht	Vue liste	Список
+Grid view	网格视图	格狀檢視	グリッド表示	격자 보기	Vista de cuadrícula	Vista em grelha	Vista griglia	Rasteransicht	Vue grille	Сетка
+List View	列表视图	清單檢視	リスト表示	목록 보기	Vista de lista	Vista em lista	Vista elenco	Listenansicht	Vue liste	Список
+Grid View	网格视图	格狀檢視	グリッド表示	격자 보기	Vista de cuadrícula	Vista em grelha	Vista griglia	Rasteransicht	Vue grille	Сетка
+Follows the cover	跟随封面	跟隨封面	ジャケットに合わせる	커버에 맞춤	Sigue la portada	Segue a capa	Segue la copertina	Folgt dem Cover	Suit la pochette	По обложке
+Every theme in a list	列表显示所有主题	列表顯示所有主題	すべてのテーマを一覧表示	모든 테마를 목록으로	Todos los temas en una lista	Todos os temas numa lista	Tutti i temi in un elenco	Alle Themen als Liste	Tous les thèmes en liste	Все темы списком
+Tap to see why it is refused	点按查看拒绝原因	點按查看拒絕原因	タップして理由を表示	탭하여 거부 이유 보기	Toca para ver por qué se rechaza	Toque para ver porque foi recusado	Tocca per vedere perché è rifiutato	Tippen, um den Grund zu sehen	Touchez pour voir pourquoi il est refusé	Нажмите, чтобы узнать причину отказа
+NEW	新	新	新着	새로움	NUEVO	NOVO	NUOVO	NEU	NOUVEAU	НОВОЕ
+by %s	作者 %s	作者 %s	作者: %s	제작: %s	por %s	por %s	di %s	von %s	par %s	автор: %s
+Keep These Changes?	保留这些更改?	保留這些變更?	この変更を保持しますか?	변경 사항을 유지할까요?	¿Conservar los cambios?	Manter as alterações?	Mantenere le modifiche?	Änderungen behalten?	Garder ces changements ?	Сохранить изменения?
+Revert	还原	還原	元に戻す	되돌리기	Revertir	Reverter	Annulla	Zurück	Annuler	Отменить
+Theme will revert in %d	主题将在 %d 秒后还原	主題將在 %d 秒後還原	%d秒後にテーマが元に戻ります	%d초 후 테마가 되돌려집니다	El tema se revertirá en %d	O tema será revertido em %d	Il tema verrà ripristinato tra %d	Design wird in %d zurückgesetzt	Le thème sera annulé dans %d	Тема вернётся через %d
+Theme refused	主题被拒绝	主題被拒絕	テーマを拒否しました	테마 거부됨	Tema rechazado	Tema recusado	Tema rifiutato	Thema abgelehnt	Thème refusé	Тема отклонена
+Found 1 new theme	发现 1 个新主题	發現 1 個新主題	新しいテーマを1件見つけました	새 테마 1개를 찾았어요	1 tema nuevo	1 tema novo	1 nuovo tema	1 neues Thema	1 nouveau thème	1 новая тема
+Found %d new themes	发现 %d 个新主题	發現 %d 個新主題	新しいテーマを%d件見つけました	새 테마 %d개를 찾았어요	%d temas nuevos	%d temas novos	%d nuovi temi	%d neue Themen	%d nouveaux thèmes	Новых тем: %d
+Default theme	默认主题	預設主題	デフォルトテーマ	기본 테마	Tema predeterminado	Tema predefinido	Tema predefinito	Standardthema	Thème par défaut	Тема по умолчанию
+Theme set	主题已设置	主題已設定	テーマを設定しました	테마 적용됨	Tema aplicado	Tema aplicado	Tema impostato	Thema gesetzt	Thème appliqué	Тема применена
+Kept until restart	保留至重启	保留至重新啟動	再起動まで保持	다시 시작할 때까지 유지	Hasta reiniciar	Até reiniciar	Fino al riavvio	Bis zum Neustart	Gardé jusqu'au reboot	До перезагрузки
+Theme reverted	主题已还原	主題已還原	テーマを元に戻しました	테마가 되돌려졌어요	Tema revertido	Tema revertido	Tema ripristinato	Thema zurückgesetzt	Thème annulé	Тема возвращена
+Auto Play	自动播放	自動播放	自動再生	자동 재생	Reproducción automática	Reprodução automática	Riproduzione automatica	Autoplay	Lecture auto	Автовоспроизведение
+AUTO	自动	自動	自動	자동	AUTO	AUTO	AUTO	AUTO	AUTO	АВТО
+RANDOM	随机	隨機	ランダム	랜덤	ALEATORIO	ALEATÓRIO	CASUALE	ZUFALL	ALÉATOIRE	СЛУЧАЙНО
+ARTIST	艺人	藝人	アーティスト	아티스트	ARTISTA	ARTISTA	ARTISTA	KÜNSTLER	ARTISTE	ИСПОЛНИТЕЛЬ
+Queue	队列	佇列	キュー	대기열	Cola	Fila	Coda	Warteschlange	File d'attente	Очередь
+Playing next	接下来播放	接下來播放	次に再生	다음 재생	A continuación	A seguir	Prossimi	Als Nächstes	À suivre	Далее
+Nothing queued yet	队列还是空的	佇列還是空的	キューは空です	대기열이 비어 있어요	Aún no hay nada en cola	Nada na fila ainda	Nessun brano in coda	Noch nichts in der Warteschlange	Rien dans la file pour l'instant	Очередь пуста
+Swipe a song to play it next or add it	滑动歌曲以下一首播放或添加	滑動歌曲以下一首播放或加入	曲をスワイプして次に再生または追加	곡을 밀어 다음에 재생하거나 추가	Desliza una canción para reproducirla después o añadirla	Deslize uma música para tocar a seguir ou adicionar	Scorri un brano per riprodurlo dopo o aggiungerlo	Titel wischen: als Nächstes spielen oder hinzufügen	Faites glisser un titre pour le lire ensuite ou l'ajouter	Смахните песню, чтобы сыграть следующей или добавить
+Clear the queue?	清空队列?	清空佇列?	キューを消去しますか?	대기열을 비울까요?	¿Vaciar la cola?	Limpar a fila?	Svuotare la coda?	Warteschlange leeren?	Vider la file d'attente ?	Очистить очередь?
+Everything except the playing song	除正在播放的歌曲外全部清除	除正在播放的歌曲外全部清除	再生中の曲以外すべて	재생 중인 곡을 제외한 모두	Todo salvo la canción actual	Tudo exceto a música atual	Tutto tranne il brano in riproduzione	Alles außer dem laufenden Titel	Tout sauf le titre en cours	Всё, кроме текущей песни
+Clear	清空	清空	消去	비우기	Vaciar	Limpar	Svuota	Leeren	Vider	Очистить
+CANCEL	取消	取消	キャンセル	취소	CANCELAR	CANCELAR	ANNULLA	ABBRUCH	ANNULER	ОТМЕНА
+Add to queue	添加到队列	加入佇列	キューに追加	대기열에 추가	Añadir a la cola	Adicionar à fila	Aggiungi alla coda	Zur Warteschlange	Ajouter à la file	Добавить в очередь
+Go to album	转到专辑	前往專輯	アルバムへ	앨범으로 이동	Ir al álbum	Ir para o álbum	Vai all'album	Zum Album	Aller à l'album	К альбому
+Go to artist	转到艺人	前往藝人	アーティストへ	아티스트로 이동	Ir al artista	Ir para o artista	Vai all'artista	Zum Künstler	Aller à l'artiste	К исполнителю
+Queue cleared	队列已清空	佇列已清空	キューを消去しました	대기열을 비웠어요	Cola vaciada	Fila limpa	Coda svuotata	Warteschlange geleert	File vidée	Очередь очищена
+Added to queue	已添加到队列	已加入佇列	キューに追加しました	대기열에 추가됨	Añadida a la cola	Adicionada à fila	Aggiunto alla coda	Hinzugefügt	Ajouté à la file	Добавлено
+Album plays next	专辑将下一首播放	專輯將下一首播放	アルバムを次に再生	앨범을 다음에 재생	El álbum suena después	O álbum toca a seguir	Album in coda	Album als Nächstes	Album ensuite	Альбом следующим
+Album added to queue	专辑已添加到队列	專輯已加入佇列	アルバムをキューに追加	앨범을 대기열에 추가함	Álbum añadido	Álbum adicionado	Album aggiunto	Album hinzugefügt	Album ajouté	Альбом добавлен
+Playing	正在播放	正在播放	再生します	재생 중	Reproduciendo	A tocar	In riproduzione	Wiedergabe	Lecture	Играет
+Playing album	正在播放专辑	正在播放專輯	アルバムを再生	앨범 재생 중	Reproduciendo álbum	A tocar o álbum	Album in riproduzione	Album wird gespielt	Lecture de l'album	Играет альбом
+Autoplay added %d songs	自动播放添加了 %d 首歌曲	自動播放加入了 %d 首歌曲	自動再生で%d曲を追加	자동 재생이 %d곡을 추가했어요	Autoplay: +%d canciones	Autoplay: +%d músicas	Autoplay: +%d brani	Autoplay: +%d Titel	Lecture auto : +%d	Авто: добавлено %d
+Autoplay: nothing left to add	自动播放:没有可添加的歌曲	自動播放:沒有可加入的歌曲	自動再生: 追加できる曲がありません	자동 재생: 추가할 곡이 없어요	Nada que añadir	Nada a adicionar	Nulla da aggiungere	Nichts mehr zu ergänzen	Plus rien à ajouter	Добавлять нечего
+Autoplay on	自动播放已开	自動播放已開	自動再生オン	자동 재생 켜짐	Autoplay activado	Autoplay ativado	Autoplay attivato	Autoplay an	Autoplay activé	Автоплей включён
+Autoplay off	自动播放已关	自動播放已關	自動再生オフ	자동 재생 꺼짐	Autoplay desactivado	Autoplay desativado	Autoplay disattivato	Autoplay aus	Autoplay désactivé	Автоплей выключен
+Queue is full	队列已满	佇列已滿	キューがいっぱいです	대기열이 가득 찼어요	La cola está llena	A fila está cheia	La coda è piena	Warteschlange ist voll	La file est pleine	Очередь заполнена
+Removed	已移除	已移除	削除しました	제거됨	Eliminada	Removida	Rimosso	Entfernt	Retiré	Удалено
+Skipped	已跳过	已跳過	スキップしました	건너뜀	Omitida	Ignorada	Saltato	Übersprungen	Ignoré	Пропущено
+Removed from queue	已从队列移除	已從佇列移除	キューから削除しました	대기열에서 제거됨	Quitada de la cola	Removida da fila	Rimosso dalla coda	Aus Warteschlange entfernt	Retiré de la file	Удалено из очереди
+Shuffling	随机播放中	隨機播放中	シャッフル再生	셔플 재생	Aleatorio activado	A misturar	Riproduzione casuale	Zufallswiedergabe	Lecture aléatoire	Перемешивание
+%d song	%d 首歌曲	%d 首歌曲	%d曲	%d곡	%d canción	%d canção	%d brano	%d Titel	%d titre	%d песня
+%d songs	%d 首歌曲	%d 首歌曲	%d曲	%d곡	%d canciones	%d canções	%d brani	%d Titel	%d titres	Песен: %d
+%d album	%d 张专辑	%d 張專輯	%d枚のアルバム	앨범 %d개	%d álbum	%d álbum	%d album	%d Album	%d album	%d альбом
+%d albums	%d 张专辑	%d 張專輯	%d枚のアルバム	앨범 %d개	%d álbumes	%d álbuns	%d album	%d Alben	%d albums	Альбомов: %d
+%d play	%d 次播放	%d 次播放	%d回再生	%d회 재생	%d reproducción	%d reprodução	%d riproduzione	%d Wiedergabe	%d lecture	%d прослушивание
+%d plays	%d 次播放	%d 次播放	%d回再生	%d회 재생	%d reproducciones	%d reproduções	%d riproduzioni	%d Wiedergaben	%d lectures	Прослушиваний: %d
+Swipe down to unlock	向下滑动解锁	向下滑動解鎖	下にスワイプして解除	아래로 밀어 잠금 해제	Desliza hacia abajo para desbloquear	Deslize para baixo para desbloquear	Scorri verso il basso per sbloccare	Zum Entsperren nach unten wischen	Glisser vers le bas pour déverrouiller	Смахните вниз, чтобы разблокировать

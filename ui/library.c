@@ -20,9 +20,9 @@ enum { VIEW_MENU, VIEW_SONGS, VIEW_ALBUMS, VIEW_ARTISTS, VIEW_PLAYLISTS, VIEW_FA
 #define CAT_FOLDERS 1000   /* menu sentinel: opens the folder browser (a screen, not a library view) */
 #define CAT_BOOKS   1001   /* menu sentinel: opens the Books (audiobook) screen */
 
-#define ROW_H 52
+#define ROW_H 72
 #define LIST_Y 70
-#define LIST_H 252
+#define LIST_H 262
 
 static lv_obj_t *g_list;
 static lv_obj_t *g_title;
@@ -94,8 +94,8 @@ static void fmt_dur(char *b, size_t n, int ms){
 static lv_obj_t *base_row(void){
     lv_obj_t *r = lv_obj_create(g_list);
     lv_obj_remove_style_all(r);
-    lv_obj_set_size(r, 268, ROW_H);
-    lv_obj_set_style_radius(r, 10, 0);
+    lv_obj_set_size(r, 306, ROW_H);
+    lv_obj_set_style_radius(r, 8, 0);
     lv_obj_set_style_bg_color(r, TC(LIST_PRESSED), LV_STATE_PRESSED);
     lv_obj_set_style_bg_opa(r, LV_OPA_70, LV_STATE_PRESSED);
     lv_obj_clear_flag(r, LV_OBJ_FLAG_SCROLLABLE);
@@ -104,22 +104,23 @@ static lv_obj_t *base_row(void){
 }
 static void row_two(lv_obj_t *r, const char *top, const char *sub, const char *right, kit_value_kind_t kind){
     lv_obj_t *t = lv_label_create(r);
+    int hr = right && right[0];
     lv_label_set_text(t, top); lv_label_set_long_mode(t, LV_LABEL_LONG_DOT);
-    lv_obj_set_pos(t, 12, sub&&sub[0]?6:16); lv_obj_set_size(t, right&&right[0]?186:242, 21);
-    lv_obj_set_style_text_font(t, TF(USER_16), 0);   /* CJK titles render via Source Han Sans fallback */
+    lv_obj_set_pos(t, 14, sub&&sub[0]?10:23); lv_obj_set_size(t, hr?214:278, 26);
+    lv_obj_set_style_text_font(t, TF(USER_20), 0);   /* CJK titles render via Source Han Sans fallback */
     lv_obj_set_style_text_color(t, TC(TEXT_PRIMARY), 0);
     lv_obj_t *s = NULL;
     if(sub && sub[0]){
         s = lv_label_create(r);
         lv_label_set_text(s, sub); lv_label_set_long_mode(s, LV_LABEL_LONG_DOT);
-        lv_obj_set_pos(s, 12, 28); lv_obj_set_size(s, right&&right[0]?186:242, 17);   /* stops before the duration, as the title does */
+        lv_obj_set_pos(s, 14, 40); lv_obj_set_size(s, hr?214:278, 20);   /* stops before the duration, as the title does */
         lv_obj_set_style_text_font(s, TF(USER_14), 0);
         lv_obj_set_style_text_color(s, TC(TEXT_SECONDARY), 0);
     }
-    if(right && right[0]){
+    if(hr){
         lv_obj_t *rl = lv_label_create(r);
         lv_label_set_text(rl, right);
-        lv_obj_set_pos(rl, 204, 17); lv_obj_set_size(rl, 52, 18);
+        lv_obj_set_pos(rl, 238, 26); lv_obj_set_size(rl, 56, 20);
         lv_obj_set_style_text_align(rl, LV_TEXT_ALIGN_RIGHT, 0);
         lv_obj_set_style_text_font(rl, TF(UI_14), 0);
         lv_obj_set_style_text_color(rl, TC(TEXT_MUTED), 0);
@@ -677,11 +678,11 @@ static void add_album_cover_header(const char *album, const char *artist){
 static void add_play_header(int centered){
     lv_obj_t *r = lv_obj_create(g_list);
     lv_obj_remove_style_all(r);
-    lv_obj_set_size(r, centered ? 286 : 268, ROW_H);
+    lv_obj_set_size(r, centered ? 306 : 306, ROW_H);
     lv_obj_clear_flag(r, LV_OBJ_FLAG_SCROLLABLE);
-    int base = centered ? 16 : 0;                 /* r-local 16 => screen-centre (list is at x30/w286) */
+    int base = centered ? 8 : 0;                 /* r-local 16 => screen-centre (list is at x30/w286) */
     hdr_btn(r, base,       tr_sym(LV_SYMBOL_PLAY, "Play All"), play_all_cb);
-    hdr_btn(r, base + 140, tr_sym(LV_SYMBOL_SHUFFLE, "Shuffle"), shuffle_all_cb);
+    hdr_btn(r, base + 150, tr_sym(LV_SYMBOL_SHUFFLE, "Shuffle"), shuffle_all_cb);
     g_has_header = 1;
 }
 
@@ -701,7 +702,7 @@ static void add_plist_cb(lv_event_t *e){
 static void add_plist_row(int centered){
     lv_obj_t *r = lv_obj_create(g_list);
     lv_obj_remove_style_all(r);
-    lv_obj_set_size(r, centered ? 286 : 268, ROW_H);
+    lv_obj_set_size(r, centered ? 306 : 306, ROW_H);
     lv_obj_clear_flag(r, LV_OBJ_FLAG_SCROLLABLE);
     hdr_btn(r, (centered ? 16 : 0) + 70, tr_sym(LV_SYMBOL_PLUS, "Playlist"), add_plist_cb);   /* centred under the pair above */
     g_has_header = 2;                            /* Play All / Shuffle + this row */
@@ -1169,7 +1170,7 @@ void library_create(lv_obj_t *root){
 
     g_list = lv_obj_create(root);
     lv_obj_remove_style_all(g_list);
-    lv_obj_set_pos(g_list, 30, LIST_Y); lv_obj_set_size(g_list, 286, LIST_H);
+    lv_obj_set_pos(g_list, 27, LIST_Y); lv_obj_set_size(g_list, 306, LIST_H);
     lv_obj_set_style_bg_opa(g_list, LV_OPA_TRANSP, 0);
     lv_obj_set_style_pad_bottom(g_list, 44, 0);   /* round bottom bezel */
     lv_obj_set_style_pad_row(g_list, 4, 0);

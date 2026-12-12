@@ -1,0 +1,65 @@
+<!doctype html><!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- Copyright (C) 2026 the project HOME authors -->
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>project HØME theme builder</title>
+<style>.chk{background:conic-gradient(#ccc 25%,#fff 0 50%,#ccc 0 75%,#fff 0) 0 0/16px 16px;border:1px solid #999;border-radius:6px;overflow:hidden;margin-top:8px;max-width:100%}.chk img{display:block;max-width:100%;max-height:340px;margin:auto;cursor:zoom-in}.chk.big img{max-height:none;cursor:zoom-out}.note{font-size:12px;margin-top:4px}.warn{color:#b45309}
+:root{--bg:#15161b;--row:#1d1e25;--surf:#272933;--line:#34364a;--text:#eef0f6;--mute:#9a9cae;--a:#ff6fa8;--b:#7a5cff;--ok:#5fd47a;--bad:#ff6b6b}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 system-ui,Segoe UI,sans-serif}
+main{max-width:1100px;margin:0 auto;padding:28px 20px 80px}h1{font-size:26px;margin:0 0 4px}h1 b{background:linear-gradient(90deg,var(--a),var(--b));-webkit-background-clip:text;color:transparent}
+.sub{color:var(--mute)}section{background:var(--row);border:1px solid var(--line);border-radius:16px;padding:20px 22px;margin:18px 0}
+h2{margin:0 0 4px;font-size:17px}h2 i{font-style:normal;display:inline-grid;place-items:center;width:26px;height:26px;border-radius:50%;background:var(--surf);color:var(--a);margin-right:8px;font-size:14px}
+button,.btn{background:var(--surf);color:var(--text);border:1px solid var(--line);border-radius:10px;padding:8px 14px;font:inherit;cursor:pointer;text-decoration:none;display:inline-block}
+button:hover,.btn:hover{border-color:var(--a)}button.go{background:linear-gradient(90deg,var(--a),var(--b));border:0;color:#14121a;font-weight:700;padding:10px 22px}
+button:disabled{opacity:.5;cursor:default}.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:10px 0}
+label.f{display:flex;flex-direction:column;gap:3px;color:var(--mute);font-size:13px}input[type=text],select{background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:8px 10px;font:inherit;min-width:180px}
+.drop{border:2px dashed var(--line);border-radius:12px;padding:14px 16px;min-width:300px;flex:1}.drop.ok{border-color:var(--ok)}.drop b{display:block}
+.meter{height:10px;border-radius:5px;background:var(--bg);overflow:hidden;margin:6px 0}.meter div{height:100%;background:linear-gradient(90deg,var(--a),var(--b))}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:6px 14px;font-size:13px}.grid span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ok{color:var(--ok)}.bad{color:var(--bad)}.mute{color:var(--mute)}pre{background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:12px;overflow:auto;max-height:280px;font-size:12px}
+details summary{cursor:pointer;color:var(--mute)}#pv{width:100%;border-radius:12px;border:1px solid var(--line);background:#000}.pal{display:flex;flex-wrap:wrap;gap:12px;margin:10px 0}.pal label{font-size:12px;color:var(--mute);display:flex;flex-direction:column;align-items:center;gap:3px}
+.pal input{width:44px;height:34px;border:0;background:none;padding:0;cursor:pointer}ol{margin:8px 0;padding-left:20px}code{background:var(--bg);padding:1px 6px;border-radius:5px}
+</style></head><body><main>
+<h1><b>project HØME</b> theme builder</h1><div class="sub">Paint every part of the player. Runs on your computer only. Format <span id="fmt"></span> themes.</div>
+
+<section><h2><i>1</i>Get the template</h2><div class="sub">Paint on the sheet in any app (Photoshop, Krita, GIMP, Photopea, Procreate). Hide the PAPER and GUIDE layers when you export. <b>Magenta (255,0,255)</b> is filled with the player's theme colour (darker magenta = shading), <b>transparent pixels</b> stay transparent (export a PNG with alpha), and every other colour, white and black too, is shown as you painted it. Anything you leave empty keeps the stock look.</div>
+<div class="row"><b>Parts sheet</b><a class="btn" href="/api/template?f=parts-guide">Guide PNG</a><a class="btn" href="/api/template?f=parts-marks">Marks PNG</a><a class="btn" href="/api/template?f=parts-psd">Layered PSD</a><a class="btn" href="/api/template?f=parts-a4">Print A4</a><a class="btn" href="/api/template?f=parts-letter">Print Letter</a></div>
+<div class="row"><b>Screens sheet</b> <span class="sub">(optional: the per-screen backdrops)</span><a class="btn" href="/api/template?f=screens-guide">Guide PNG</a><a class="btn" href="/api/template?f=screens-marks">Marks PNG</a><a class="btn" href="/api/template?f=screens-a4">Print A4</a><a class="btn" href="/api/template?f=list">Slot list (.md)</a></div></section>
+
+<section><h2><i>2</i>Upload your sheet</h2>
+<div class="row"><div class="drop" id="d1"><b>Parts sheet (.png)</b><span class="sub">the export with the registration marks visible</span><br><input type="file" id="f1" accept="image/*"><div class="chk" id="p1" style="display:none"><img alt=""></div><div class="note" id="n1"></div></div>
+<div class="drop" id="d2"><b>Screens sheet (.png), optional</b><span class="sub">backdrops</span><br><input type="file" id="f2" accept="image/*"><div class="chk" id="p2" style="display:none"><img alt=""></div><div class="note" id="n2"></div></div></div>
+<div class="row"><label class="f">Theme name<input type="text" id="name" value="My Theme"></label><label class="f">Author<input type="text" id="author"></label>
+<label class="f">Colours<select id="mode"><option value="">auto (fixed if you filled the colour squares)</option><option value="adaptive">adaptive: follow the cover art</option><option value="fixed">fixed: use the colour squares</option></select></label>
+<label class="f" style="flex-direction:row;align-items:center;gap:6px"><input type="checkbox" id="paper"> photo or scan of a printed sheet</label></div>
+<button class="go" id="build">Build theme</button> <span id="busy" class="mute"></span></section>
+
+<section id="res" style="display:none"><h2><i>3</i>Result</h2><div id="err" class="bad"></div><div id="ok">
+<div class="row"><b id="rname"></b><span id="rsize" class="mute"></span><a class="btn" id="dl">Download theme .zip</a></div><div class="meter"><div id="bar"></div></div><div class="sub" id="cap"></div>
+<h2 style="margin-top:14px">What you filled</h2><div class="grid" id="cov"></div><details><summary>Build log</summary><pre id="log"></pre></details></div></section>
+
+<section id="pvs" style="display:none"><h2><i>4</i>Preview</h2><div class="sub">Every filled slot, with magenta shown in the role colour that slot uses. Pick colours to see how it follows a theme. (The real player does this live from the cover art.)</div>
+<div class="pal" id="pal"></div><img id="pv" alt="preview"></section>
+
+<section><h2><i>&rarr;</i>Install</h2><ol><li>Install the downloaded .zip the same way you install <code>Default.zip</code> and <code>TestAll.zip</code>.</li><li>Open <b>Themes</b> on the Disc and pick it. If anything fails to load, the player falls back to the stock look for that slot, and <code>/usr/data/ui2_off</code> still turns the whole UI off.</li></ol></section>
+</main>
+<script>
+const $=id=>document.getElementById(id);let S=null,files={f1:null,f2:null},last=null,pal={};
+function rd(f){return new Promise(r=>{const x=new FileReader();x.onload=()=>r(x.result);x.readAsDataURL(f)})}
+fetch('/api/slots').then(r=>r.json()).then(j=>{S=j;$('fmt').textContent=j.format;pal=j.pal;const p=$('pal');for(const k in pal){const l=document.createElement('label');l.innerHTML=k+'<input type="color" value="'+pal[k]+'" data-k="'+k+'">';p.appendChild(l)}
+p.addEventListener('input',e=>{pal[e.target.dataset.k]=e.target.value;clearTimeout(window.t);window.t=setTimeout(pv,250)})});
+function look(k,url){const n=k==='f1'?'1':'2',box=$('p'+n),im=box.firstChild,note=$('n'+n);if(!url){box.style.display='none';note.textContent='';return}
+im.onload=()=>{box.style.display='';const c=document.createElement('canvas');c.width=im.naturalWidth;c.height=im.naturalHeight;const x=c.getContext('2d',{willReadFrequently:true});x.drawImage(im,0,0);const d=x.getImageData(0,0,c.width,c.height).data;let t=0,m=0,N=0;for(let i=3;i<d.length;i+=4*7){N++;if(d[i]<250)t++;if(d[i]>128&&d[i-3]>200&&d[i-1]<60&&d[i-2]>200)m++}
+note.className='note'+(t?'':' warn');note.textContent=c.width+' x '+c.height+' px, '+(100*t/N).toFixed(0)+'% transparent'+(t?'':'. No transparency found: the paper layer is probably still visible, hide PAPER and GUIDE and export a PNG with alpha.')+(m?'; magenta fill present':'')};
+im.src=url;im.onclick=()=>box.classList.toggle('big')}
+for(const k of ['f1','f2'])$(k).onchange=async e=>{const f=e.target.files[0];files[k]=f?await rd(f):null;$(k==='f1'?'d1':'d2').classList.toggle('ok',!!f);look(k,files[k])};
+function pv(){if(!last)return;const q=Object.entries(pal).map(([k,v])=>k+'='+v.slice(1)).join('&');$('pv').src='/api/preview.png?id='+encodeURIComponent(last)+'&'+q+'&_='+Date.now()}
+$('build').onclick=async()=>{if(!files.f1){alert('Choose your parts sheet first.');return}
+$('build').disabled=true;$('busy').textContent='building...';
+try{const r=await fetch('/api/build',{method:'POST',body:JSON.stringify({sheet:files.f1,screens:files.f2,name:$('name').value,id:$('name').value,author:$('author').value,mode:$('mode').value,paper:$('paper').checked})});const j=await r.json();
+$('res').style.display='';$('err').textContent=j.ok?'':'Not built: '+(j.error||'unknown error');$('ok').style.display=j.ok?'':'none';
+if(j.log){$('log').textContent=j.log}
+if(j.ok){last=j.id;$('rname').textContent=j.id;$('rsize').textContent=(j.zip_bytes/1024).toFixed(0)+' KB zip, '+(j.total_bytes/1024).toFixed(0)+' KB unpacked';$('bar').style.width=Math.min(100,100*j.total_bytes/j.total_cap)+'%';$('cap').textContent=(j.total_bytes/1048576).toFixed(2)+' MB of the '+(j.total_cap/1048576)+' MB the player allows';
+$('dl').href='/api/zip?id='+encodeURIComponent(j.id);const c=$('cov');c.innerHTML='';const fill=new Set(j.filled),emp=new Set(j.empty);
+for(const s of S.slots){const sp=document.createElement('span');if(s.soon)continue;const on=fill.has(s.id);sp.className=on?'ok':'mute';sp.textContent=(on?'✓ ':'– ')+s.label;sp.title=s.where;c.appendChild(sp)}
+$('pvs').style.display='';pv()}}catch(e){$('res').style.display='';$('err').textContent='Could not reach the builder: '+e}
+$('build').disabled=false;$('busy').textContent=''}
+</script></body></html>

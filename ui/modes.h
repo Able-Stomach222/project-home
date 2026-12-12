@@ -17,6 +17,7 @@ int  modes_output_switch(int target);   /* Settings SPDIF toggle: pause -> silen
 int  modes_output_mode_switch(int target); /* Working Mode entry (adds 0642 + stock's 65 ms) */
 void modes_output_reset(void);          /* another path (source change, BT route) put the player back on the internal DAC */
 int  modes_pcm_quiet(void);             /* 1 only when every playback PCM node is readable and explicitly closed */
+int  modes_pcm_idle(void);            /* 1 when no playback PCM is RUNNING/DRAINING (safe moment for a 0666 route frame) */
 int  modes_output_busy(void);           /* 1 while a switch waits for silence or recovers: play/next/source/BT must refuse */
 int  modes_local_init(int with_gadget); /* route-aware local init: 0642/0666/0657 for the current route; -1 if a send failed */
 

@@ -2,6 +2,7 @@
 /* Copyright (C) 2026 diskOS contributors */
 /* theme.c - the active theme's palette. Stage 1: only the default dark theme, whose values are exactly the colours
  * the UI used before roles existed (so it renders pixel-identically). The only lv_color_hex() calls in the app. */
+#include <unistd.h>
 #include "theme.h"
 #include "theme_kit.h"
 #include "screens.h"   /* ui_font_cjk: the CJK-capable user-text chains (built in ui.c) */
@@ -306,6 +307,10 @@ void theme_init(void){
     g_outdoor = outdoor;
     g_variant = (outdoor || cfg_get_int("theme_variant", 0) == 1) ? 1 : 0;
     g_preset = cfg_get_int("theme_preset", 0);
+    /* the Disc UI ships with its own theme: pick it once (the user can change it in Settings afterwards) */
+    if(access("/usr/data/ui2_off", F_OK) != 0 && cfg_get_int("ui2_theme_set", 0) == 0){
+        g_preset = THEME_PRESET_COUNT - 1; cfg_set_int("theme_preset", g_preset); cfg_set_int("ui2_theme_set", 1);
+    }
     g_custom_on = 0;
     g_def = NULL;
     if(g_preset == THEME_PRESET_CUSTOM && load_custom()){
@@ -635,6 +640,8 @@ lv_color_t theme_on_color(lv_color_t bg){
  * palette, toward black on a light one - until it reads at 4.5:1 on the canvas and on surfaces AND glyphs drawn on it
  * (ON_ACCENT) read at 3:1. Both ends always pass (white on dark surfaces with black ON_ACCENT, black on light ones
  * with white ON_ACCENT), so the loop ends. */
+lv_color_t theme_tint(lv_color_t over, lv_color_t base, uint8_t amount){ return lv_color_mix(over, base, amount); }
+
 lv_color_t theme_accent_from_rgb(uint32_t rgb){
     rgb &= 0xFFFFFFu;
     if((g_custom_on && g_custom_fixed_accent) || (g_def && g_def->fixed_accent))

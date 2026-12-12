@@ -2,7 +2,15 @@
 /* Copyright (C) 2026 diskOS contributors */
 #include "playstate.h"
 
-void playstate_reset(playstate_t *ps){ ps->last_pos_ms = -1; ps->change_tick = 0; }
+void playstate_reset(playstate_t *ps){ ps->last_pos_ms = -1; ps->change_tick = 0; ps->gn = 0; for(int i = 0; i < 4; i++) ps->gaps[i] = 0; }
+
+/* the window after the last advance during which the track still counts as playing */
+static unsigned ps_window(const playstate_t *ps, unsigned grace_ms){
+    if(ps->gn < 4) return grace_ms;                       /* cadence not measured yet: the conservative ceiling */
+    unsigned mx = 0; for(int i = 0; i < 4; i++) if(ps->gaps[i] > mx) mx = ps->gaps[i];
+    unsigned w = mx + 250; if(w < 1100) w = 1100; if(w > grace_ms) w = grace_ms;
+    return w;
+}
 
 int playstate_playing(playstate_t *ps, int have_track, long position_ms,
                       unsigned now_tick, unsigned grace_ms, unsigned max_adv_ms){
@@ -24,8 +32,12 @@ int playstate_playing(playstate_t *ps, int have_track, long position_ms,
          * on ANY change); and when max_adv_ms is set, a large forward jump (a paused seek/scrub) is a
          * SEEK, not playback. max_adv_ms==0 disables the upper bound (any positive change counts - the
          * original behavior; the bound is device-tunable). */
-        if(delta > 0 && (max_adv_ms == 0 || (unsigned long)delta <= max_adv_ms))
+        if(delta > 0 && (max_adv_ms == 0 || (unsigned long)delta <= max_adv_ms)){
+            unsigned gap = now_tick - ps->change_tick;
+            /* a normal update gap feeds the cadence; the first advance after a pause (the gap spans the pause itself) does not */
+            if(gap >= 400 && gap < ps_window(ps, grace_ms)){ ps->gaps[ps->gn < 4 ? ps->gn : 3] = gap; if(ps->gn < 4) ps->gn++; else { ps->gaps[0] = ps->gaps[1]; ps->gaps[1] = ps->gaps[2]; ps->gaps[2] = ps->gaps[3]; ps->gaps[3] = gap; } }
             ps->change_tick = now_tick;
+        }
     }
-    return (position_ms > 0 && (unsigned)(now_tick - ps->change_tick) < grace_ms);
+    return (position_ms > 0 && (unsigned)(now_tick - ps->change_tick) < ps_window(ps, grace_ms));
 }

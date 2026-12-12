@@ -48,6 +48,7 @@ int mdb_load(void);
 int mdb_refresh_external(void); /* requested UI-thread check; 1 if catalogue changed */
 int mdb_catalog_changed(void); /* last successful replacement changed catalogue */
 int mdb_load_failed(void);   /* 1 if the last mdb_load hit a DB error (BUSY/IOERR/OOM), not just empty */
+int mdb_library_needs_scan(void);   /* 1 = no song.db or a readable empty library: scan it (first boot) */
 
 int               mdb_song_count(void);
 const mdb_song_t *mdb_song(int i);
@@ -95,6 +96,10 @@ static inline int mdb_id_cmp(const void *a, const void *b){
     int x = *(const int *)a, y = *(const int *)b;
     return (x > y) - (x < y);
 }
+int  mdb_probe_ids(int *ids, int max);
+int  mdb_alias_slot(const int *ids, int n);   /* the queue window: rows in our order under aliased paths; returns rows written (0 = none fit / failed) */
+int  mdb_probe_alias_slot(const int *ids, int n);   /* u2probe2: aliased-path slot, returns rows written */
+void mdb_probe_slot(void);   /* u2probe: rolled-back slot-order experiment, logs to stderr */
 int  mdb_plan_materialize(mdb_plan_t *plan);   /* type 5: write the reserved slot, adopt the player's real order */
 int  mdb_plan_pos(const mdb_plan_t *plan, int song_id);                           /* 1-based position, 0 = not in it */
 void mdb_plan_free(mdb_plan_t *plan);

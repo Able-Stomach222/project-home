@@ -460,6 +460,15 @@ int mdb_total_song_count(void){
     return total;   /* >=0 on success, -1 on query failure */
 }
 int mdb_load_failed(void){ return g_load_err; }   /* 1 if the last mdb_load hit a DB error (not just empty) */
+/* "Does the library need its first scan?" Central answer for the auto-scan trigger. A MISSING song.db (a first boot
+ * where the stock player has not created it yet, or a wiped card/DB) counts as empty: db() opens without
+ * SQLITE_OPEN_CREATE, so the count query fails and mdb_load_failed() stays set, which used to mean "never scan".
+ * The scanner itself opens with CREATE and builds the SONG table. A DB that exists but cannot be read (-1, BUSY,
+ * IOERR) is still NOT treated as empty, so a transient error never triggers a rescan. */
+int mdb_library_needs_scan(void){
+    if(access(DB_PATH, F_OK) != 0) return 1;
+    return mdb_total_song_count() == 0 && !mdb_load_failed();
+}
 const mdb_song_t *mdb_song(int i){ return (i>=0 && i<g_n) ? &g_songs[i] : NULL; }
 
 /* On-demand PATH lookup by song ID (not cached in mdb_song_t to save RAM;
@@ -781,6 +790,141 @@ int mdb_album_plan(const mdb_album_key_t *k, mdb_plan_t *plan){
     plan->ids = a; plan->count = n;
     return 1;
 }
+
+/* u2probe: one-shot, ROLLED-BACK experiment. Reports how the player's own slot query (CUSTOM_PLAYLIST WHERE PLAYLIST_ID=?, no
+ * ORDER BY) orders rows we insert in a chosen order, with the stock index and then with the unique index swapped for a plain
+ * one. Uses its own list id and always ROLLBACKs, so the library and slots are never changed. Output goes to stderr. */
+#define PROBE_LID -1001
+static int probe_fill(sqlite3 *d, const int *ids, int n){
+    int m3u = playlist_has_m3u_cols(d);
+    sqlite3_stmt *ins = NULL;
+    if(sqlite3_prepare_v2(d, m3u ?
+        "INSERT INTO CUSTOM_PLAYLIST (PLAYLIST_ID,PATH,NAME,TITLE,ALBUM,ARTIST,GENRE,DISC,TRACK,IS_CUE,IS_ISO,IS_DSD,OFFSET,DURATION,ALBUM_ARTIST,IS_M3U,M3U_PATH) "
+        "SELECT -1001,PATH,NAME,TITLE,ALBUM,ARTIST,GENRE,DISC,TRACK,IS_CUE,IS_ISO,IS_DSD,OFFSET,(CASE WHEN DURATION>0 THEN DURATION ELSE 86400000 END),ALBUM_ARTIST,IFNULL(IS_M3U,0),IFNULL(M3U_PATH,'') FROM SONG WHERE ID=?1;" :
+        "INSERT INTO CUSTOM_PLAYLIST (PLAYLIST_ID,PATH,NAME,TITLE,ALBUM,ARTIST,GENRE,DISC,TRACK,IS_CUE,IS_ISO,IS_DSD,OFFSET,DURATION,ALBUM_ARTIST) "
+        "SELECT -1001,PATH,NAME,TITLE,ALBUM,ARTIST,GENRE,DISC,TRACK,IS_CUE,IS_ISO,IS_DSD,OFFSET,(CASE WHEN DURATION>0 THEN DURATION ELSE 86400000 END),ALBUM_ARTIST FROM SONG WHERE ID=?1;",
+        -1, &ins, NULL) != SQLITE_OK){ fprintf(stderr, "u2probe: prepare insert failed: %s\n", sqlite3_errmsg(d)); return 0; }
+    sqlite3_exec(d, "DELETE FROM CUSTOM_PLAYLIST WHERE PLAYLIST_ID=-1001;", 0, 0, 0);
+    int ok = 1;
+    for(int i = 0; i < n; i++){
+        sqlite3_reset(ins); sqlite3_bind_int(ins, 1, ids[i]);
+        if(sqlite3_step(ins) != SQLITE_DONE){ ok = 0; fprintf(stderr, "u2probe: insert %d failed: %s\n", ids[i], sqlite3_errmsg(d)); break; }
+    }
+    sqlite3_finalize(ins);
+    return ok;
+}
+static void probe_read(sqlite3 *d, const char *tag, const int *ids, int n){
+    sqlite3_stmt *rd = NULL, *map = NULL;
+    char line[256]; int w = 0, same = 1, k = 0;
+    if(sqlite3_prepare_v2(d, "SELECT PATH,TRACK FROM CUSTOM_PLAYLIST WHERE PLAYLIST_ID=-1001;", -1, &rd, NULL) != SQLITE_OK) return;
+    sqlite3_prepare_v2(d, "SELECT ID FROM SONG WHERE PATH=?1 LIMIT 1;", -1, &map, NULL);
+    w = snprintf(line, sizeof line, "u2probe %s: read-back ids:", tag);
+    while(sqlite3_step(rd) == SQLITE_ROW){
+        int id = 0;
+        if(map){ sqlite3_reset(map); sqlite3_bind_text(map, 1, (const char *)sqlite3_column_text(rd, 0), -1, SQLITE_TRANSIENT);
+                 if(sqlite3_step(map) == SQLITE_ROW) id = sqlite3_column_int(map, 0); }
+        if(w < (int)sizeof line - 12) w += snprintf(line + w, sizeof line - w, " %d", id);
+        if(k >= n || ids[k] != id) same = 0;
+        k++;
+    }
+    sqlite3_finalize(rd); if(map) sqlite3_finalize(map);
+    fprintf(stderr, "%s  => %s (%d rows)\n", line, (same && k == n) ? "SAME AS INSERT ORDER" : "REORDERED", k);
+}
+void mdb_probe_slot(void){
+    sqlite3 *d = db(); if(!d){ fprintf(stderr, "u2probe: no db\n"); return; }
+    sqlite3_stmt *st = NULL;
+    fprintf(stderr, "u2probe: ---- CUSTOM_PLAYLIST schema ----\n");
+    if(sqlite3_prepare_v2(d, "SELECT type,name,IFNULL(sql,'(auto)') FROM sqlite_master WHERE tbl_name='CUSTOM_PLAYLIST';", -1, &st, NULL) == SQLITE_OK){
+        while(sqlite3_step(st) == SQLITE_ROW)
+            fprintf(stderr, "u2probe: %s %s: %s\n", sqlite3_column_text(st, 0), sqlite3_column_text(st, 1), sqlite3_column_text(st, 2));
+        sqlite3_finalize(st);
+    }
+    if(sqlite3_prepare_v2(d, "EXPLAIN QUERY PLAN SELECT * FROM CUSTOM_PLAYLIST WHERE PLAYLIST_ID=-1001;", -1, &st, NULL) == SQLITE_OK){
+        while(sqlite3_step(st) == SQLITE_ROW) fprintf(stderr, "u2probe: plan: %s\n", sqlite3_column_text(st, 3));
+        sqlite3_finalize(st);
+    }
+    int ids[5], n = 0;   /* path-DESCENDING: a path-ordered read-back reverses them, an insertion-ordered one keeps them */
+    if(sqlite3_prepare_v2(d, "SELECT ID FROM SONG WHERE IS_CUE IS NOT 1 AND IS_ISO IS NOT 1 ORDER BY PATH DESC LIMIT 5;", -1, &st, NULL) == SQLITE_OK){
+        while(n < 5 && sqlite3_step(st) == SQLITE_ROW) ids[n++] = sqlite3_column_int(st, 0);
+        sqlite3_finalize(st);
+    }
+    if(n < 3){ fprintf(stderr, "u2probe: too few songs (%d)\n", n); return; }
+    if(sqlite3_exec(d, "BEGIN IMMEDIATE;", 0, 0, 0) != SQLITE_OK){ fprintf(stderr, "u2probe: begin failed\n"); return; }
+    if(probe_fill(d, ids, n)) probe_read(d, "stock index", ids, n);
+    char iname[128] = "", isql[512] = "";
+    if(sqlite3_prepare_v2(d, "SELECT name,sql FROM sqlite_master WHERE type='index' AND tbl_name='CUSTOM_PLAYLIST' AND sql LIKE '%UNIQUE%';", -1, &st, NULL) == SQLITE_OK){
+        if(sqlite3_step(st) == SQLITE_ROW){
+            snprintf(iname, sizeof iname, "%s", sqlite3_column_text(st, 0));
+            snprintf(isql, sizeof isql, "%s", sqlite3_column_text(st, 1));
+        }
+        sqlite3_finalize(st);
+    }
+    if(iname[0]){
+        char q[256]; snprintf(q, sizeof q, "DROP INDEX \"%s\";", iname);
+        int ok = sqlite3_exec(d, q, 0, 0, 0) == SQLITE_OK
+              && sqlite3_exec(d, "CREATE INDEX u2probe_pl ON CUSTOM_PLAYLIST(PLAYLIST_ID);", 0, 0, 0) == SQLITE_OK;
+        fprintf(stderr, "u2probe: swap unique index '%s' -> plain(PLAYLIST_ID): %s\n", iname, ok ? "ok" : sqlite3_errmsg(d));
+        if(ok && probe_fill(d, ids, n)) probe_read(d, "plain index", ids, n);
+        if(ok && sqlite3_prepare_v2(d, "EXPLAIN QUERY PLAN SELECT * FROM CUSTOM_PLAYLIST WHERE PLAYLIST_ID=-1001;", -1, &st, NULL) == SQLITE_OK){
+            while(sqlite3_step(st) == SQLITE_ROW) fprintf(stderr, "u2probe: plan after swap: %s\n", sqlite3_column_text(st, 3));
+            sqlite3_finalize(st);
+        }
+    } else fprintf(stderr, "u2probe: no droppable UNIQUE index (an inline table constraint is an autoindex and cannot be dropped)\n");
+    sqlite3_exec(d, "ROLLBACK;", 0, 0, 0);
+    (void)isql;
+    fprintf(stderr, "u2probe: rolled back, nothing changed\n");
+}
+
+/* u2probe2: write the reserved slot with ALIASED paths so the player's path-ordered read returns our chosen order.
+ * Song i of n gets (n-1-i) extra "./" components after the leading '/', which resolve to the same file but sort earlier the
+ * more there are. Returns the row count, 0 on failure. Experimental: the real mapping back to song ids is not wired yet. */
+int mdb_probe_ids(int *ids, int max){
+    sqlite3 *d = db(); if(!d) return 0;
+    sqlite3_stmt *st = NULL; int n = 0;
+    if(sqlite3_prepare_v2(d, "SELECT ID FROM SONG WHERE IS_CUE IS NOT 1 AND IS_ISO IS NOT 1 ORDER BY PATH DESC LIMIT ?1;", -1, &st, NULL) == SQLITE_OK){
+        sqlite3_bind_int(st, 1, max);
+        while(n < max && sqlite3_step(st) == SQLITE_ROW) ids[n++] = sqlite3_column_int(st, 0);
+        sqlite3_finalize(st);
+    }
+    return n;
+}
+#define MDB_WINDOW_MAX 12
+#define MDB_WINDOW_PATH 236   /* the player reports a path in 256 bytes: a longer one is no identity at all, so a row whose path plus its repeats would pass this is left out */
+/* The queue window: the next songs, in OUR order, written into the reserved slot. The player reads the slot in path order, so row i of m gets
+ * (m-1-i) extra "./" after the leading '/': the same file, but sorted earlier the more there are (verified on the Disc: it plays them in this order
+ * on its own, with its output in Sequential). Returns the rows written (the first m that fit), 0 on failure. ipc.c removes the repeats again. */
+int mdb_alias_slot(const int *ids, int n){
+    sqlite3 *d = db(); if(!d || n <= 0) return 0;
+    if(n > MDB_WINDOW_MAX) n = MDB_WINDOW_MAX;
+    int len[MDB_WINDOW_MAX]; sqlite3_stmt *ls = NULL;
+    if(sqlite3_prepare_v2(d, "SELECT LENGTH(CAST(PATH AS BLOB)) FROM SONG WHERE ID=?1;", -1, &ls, NULL) != SQLITE_OK) return 0;
+    for(int i = 0; i < n; i++){ sqlite3_reset(ls); sqlite3_bind_int(ls, 1, ids[i]); if(sqlite3_step(ls) != SQLITE_ROW){ sqlite3_finalize(ls); return 0; } len[i] = sqlite3_column_int(ls, 0); }
+    sqlite3_finalize(ls);
+    int m = n;
+    while(m > 0){ int fit = 1; for(int i = 0; i < m; i++) if(len[i] + 2 * (m - 1 - i) > MDB_WINDOW_PATH) fit = 0; if(fit) break; m--; }
+    if(m < 1) return 0;
+    if(sqlite3_exec(d, "BEGIN IMMEDIATE;", 0, 0, 0) != SQLITE_OK) return 0;
+    int ok = sqlite3_exec(d, "INSERT OR IGNORE INTO CUSTOM_PLAYLIST_INDEX (LIST_ID,LIST_NAME,M3U_PATH) VALUES ("
+                             XSTR(DISKOS_RSV_LISTID) ",'diskos-book','');", 0, 0, 0) == SQLITE_OK
+          && sqlite3_exec(d, "DELETE FROM CUSTOM_PLAYLIST WHERE PLAYLIST_ID=" XSTR(DISKOS_RSV_LISTID) ";", 0, 0, 0) == SQLITE_OK;
+    int m3u = playlist_has_m3u_cols(d);
+    sqlite3_stmt *ins = NULL;
+    if(ok && sqlite3_prepare_v2(d, m3u ?
+        "INSERT INTO CUSTOM_PLAYLIST (PLAYLIST_ID,PATH,NAME,TITLE,ALBUM,ARTIST,GENRE,DISC,TRACK,IS_CUE,IS_ISO,IS_DSD,OFFSET,DURATION,ALBUM_ARTIST,IS_M3U,M3U_PATH) "
+        "SELECT " XSTR(DISKOS_RSV_LISTID) ",'/'||substr('./././././././././././',1,2*?2)||substr(PATH,2),NAME,TITLE,ALBUM,ARTIST,GENRE,DISC,TRACK,IS_CUE,IS_ISO,IS_DSD,OFFSET,"
+        "(CASE WHEN DURATION>0 THEN DURATION ELSE 86400000 END),ALBUM_ARTIST,IFNULL(IS_M3U,0),IFNULL(M3U_PATH,'') FROM SONG WHERE ID=?1;" :
+        "INSERT INTO CUSTOM_PLAYLIST (PLAYLIST_ID,PATH,NAME,TITLE,ALBUM,ARTIST,GENRE,DISC,TRACK,IS_CUE,IS_ISO,IS_DSD,OFFSET,DURATION,ALBUM_ARTIST) "
+        "SELECT " XSTR(DISKOS_RSV_LISTID) ",'/'||substr('./././././././././././',1,2*?2)||substr(PATH,2),NAME,TITLE,ALBUM,ARTIST,GENRE,DISC,TRACK,IS_CUE,IS_ISO,IS_DSD,OFFSET,"
+        "(CASE WHEN DURATION>0 THEN DURATION ELSE 86400000 END),ALBUM_ARTIST FROM SONG WHERE ID=?1;", -1, &ins, NULL) != SQLITE_OK) ok = 0;
+    for(int i = 0; ok && i < m; i++){
+        sqlite3_reset(ins); sqlite3_bind_int(ins, 1, ids[i]); sqlite3_bind_int(ins, 2, m - 1 - i);
+        if(sqlite3_step(ins) != SQLITE_DONE || sqlite3_changes(d) != 1) ok = 0;
+    }
+    if(ins) sqlite3_finalize(ins);
+    if(!ok || sqlite3_exec(d, "COMMIT;", 0, 0, 0) != SQLITE_OK){ sqlite3_exec(d, "ROLLBACK;", 0, 0, 0); return 0; }
+    return m;
+}
+int mdb_probe_alias_slot(const int *ids, int n){ return mdb_alias_slot(ids, n); }
 /* Build a type-5 plan's queue in the reserved slot and adopt the order the player will REALLY play it in: the player
  * reads CUSTOM_PLAYLIST WHERE PLAYLIST_ID=? with no ORDER BY, so the order is whatever that query returns (with the
  * stock UNIQUE(PLAYLIST_ID,PATH,TRACK) index: path/track order). The slot is read back with the same query shape and

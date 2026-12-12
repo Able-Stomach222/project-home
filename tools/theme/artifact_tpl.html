@@ -1,0 +1,266 @@
+<!DOCTYPE html><!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- Copyright (C) 2026 the project HOME authors -->
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>project HØME theme builder</title>
+<style>
+:root{--bg:#0e0f13;--sf:#1d1f29;--ln:#2b2e3d;--tx:#f2f3f8;--mu:#9ea3b8;--ac:#ff5fa8;--ok:#5ad19a;--wn:#ffc247}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:14px/1.45 system-ui,-apple-system,Segoe UI,sans-serif}
+main{max-width:1180px;margin:0 auto;padding:22px 18px 60px;display:grid;grid-template-columns:minmax(300px,380px) 1fr;gap:22px}
+@media(max-width:860px){main{grid-template-columns:1fr}}
+h1{font-size:20px;margin:0 0 2px}h2{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--mu);margin:0 0 8px}.sub{color:var(--mu);font-size:12.5px}
+section{background:var(--sf);border:1px solid var(--ln);border-radius:12px;padding:14px;margin-bottom:14px}
+.drop{border:1.5px dashed var(--ln);border-radius:10px;padding:10px;margin-bottom:10px;cursor:pointer;display:block;position:relative}.dragging .drop{border-color:var(--ok);background:rgba(120,200,140,.08)}.dragging::after{content:'Drop to import';position:fixed;inset:0;display:grid;place-items:center;font:600 28px system-ui;color:#fff;background:rgba(0,0,0,.45);pointer-events:none;z-index:99}.drop.on{border-color:var(--ok)}.drop input{display:none}.drop b{display:block}
+.chk{background:conic-gradient(#3a3d4d 25%,#2a2d3a 0 50%,#3a3d4d 0 75%,#2a2d3a 0) 0 0/14px 14px;border-radius:6px;margin-top:8px;overflow:hidden;display:none}.chk img{display:block;width:100%;max-height:220px;object-fit:contain}
+.note{font-size:12px;margin-top:5px;color:var(--mu)}.warn{color:var(--wn)}
+.pal{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.pal label{font-size:11.5px;color:var(--mu);display:flex;flex-direction:column;gap:3px}.pal input{width:100%;height:30px;border:1px solid var(--ln);border-radius:6px;background:none;padding:0}
+button{background:var(--ac);color:#1a0b14;border:0;border-radius:8px;padding:7px 12px;font:600 13px system-ui;cursor:pointer}button.g{background:var(--ln);color:var(--tx)}
+.cov{display:flex;flex-wrap:wrap;gap:5px;max-height:230px;overflow:auto}.cov span{font-size:11.5px;padding:2px 7px;border-radius:99px;border:1px solid var(--ln);color:var(--mu)}.cov span.ok{color:var(--ok);border-color:#2f5f4b}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}.tabs button{background:var(--bg);color:var(--mu);border:1px solid var(--ln)}.tabs button.on{background:var(--ac);color:#1a0b14;border-color:var(--ac)}
+.stage{display:flex;justify-content:center;padding:14px 0}canvas#disc{border-radius:50%;box-shadow:0 0 0 10px #000,0 0 0 11px #3a3d4d,0 14px 40px #000a;background:#000;max-width:100%;height:auto}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+</style></head><body><main>
+<div>
+<h1><b style="color:var(--ac)">project HØME</b> theme builder</h1><div class="sub" style="margin-bottom:14px">Runs in your browser, nothing is uploaded. Format <span id="fmt"></span>. <b style="color:var(--ok)">Build: 2x sheets + drop (Dec 6)</b>. Drop files anywhere, or click a box.</div>
+<section><h2>0 &middot; Download templates</h2><div class="sub" style="margin-bottom:8px">Draw on these, then load your sheets in step 1. Keep the four black corner squares and export a transparent PNG with the paper and guides hidden.</div>
+<div class="row" id="tplb"></div><div class="sub" id="tpln" style="margin-top:6px"></div></section>
+<section><h2>1 &middot; Your sheets</h2>
+<label class="drop" id="d1"><b>Parts sheet (.png)</b><span class="sub">export with the corner marks visible and PAPER/GUIDE hidden</span><input type="file" accept="image/png"><div class="chk"><img alt=""></div><div class="note"></div></label>
+<label class="drop" id="d2"><b>Screens sheet (.png), optional</b><span class="sub">the per-screen backdrops</span><input type="file" accept="image/png"><div class="chk"><img alt=""></div><div class="note"></div></label>
+<div class="row" style="margin:6px 0"><label class="sub">Name <input id="tname" value="My Theme" style="width:120px;background:var(--bg);color:var(--tx);border:1px solid var(--ln);border-radius:6px;padding:4px"></label><label class="sub">Colours <select id="tmode" style="background:var(--bg);color:var(--tx);border:1px solid var(--ln);border-radius:6px;padding:4px"><option value="">auto</option><option value="adaptive">follow cover art</option><option value="fixed">fixed (colour squares)</option></select></label></div>
+<div class="sub">Magenta (255,0,255) is filled with the role colour (darker magenta = shading). Transparent pixels stay transparent. Every other colour, white and black too, is drawn as painted.</div></section>
+<section><h2>2 &middot; Colours</h2><div class="pal" id="pal"></div><div class="row" style="margin-top:10px"><button class="g" id="usesw">Use my colour squares</button><span class="sub" id="swn"></span></div></section>
+<section><h2>Letters &middot; your own font (optional)</h2>
+<label class="drop" id="d3"><b>Font file (.ttf or .otf)</b><span class="sub">its letters are baked into pictures, so the Disc needs no font. Or drop glyph sheet PNGs you repainted.</span><input type="file" multiple accept=".ttf,.otf,.png"><div class="note"></div></label>
+<div id="fbox" style="display:none">
+<div class="row" style="margin:4px 0"><label class="sub">Licence of this font <select id="flic" style="background:var(--bg);color:var(--tx);border:1px solid var(--ln);border-radius:6px;padding:4px"><option value="">choose...</option><option>OFL-1.1</option><option>Apache-2.0</option><option>CC0</option><option>Public domain</option><option>Own work</option><option value="*">Other...</option></select></label><input id="flicx" placeholder="type the licence" style="display:none;width:150px;background:var(--bg);color:var(--tx);border:1px solid var(--ln);border-radius:6px;padding:4px"></div>
+<div class="row" style="margin:4px 0"><label class="sub">Small text px <input id="fpxs" type="number" min="6" max="20" placeholder="auto" style="width:56px;background:var(--bg);color:var(--tx);border:1px solid var(--ln);border-radius:6px;padding:4px"></label><label class="sub">Large text px <input id="fpxl" type="number" min="6" max="32" placeholder="auto" style="width:56px;background:var(--bg);color:var(--tx);border:1px solid var(--ln);border-radius:6px;padding:4px"></label><label class="sub"><input id="fcrisp" type="checkbox"> Crisp (pixel font)</label></div>
+<div class="note" id="fstat"></div>
+<div class="row" style="margin-top:8px"><button class="g" id="fpng">Download glyph sheets (PNG)</button><button class="g" id="frm">Remove font</button></div>
+<div class="sub" style="margin-top:6px">Text of 13 to 20 px uses the small sheet, 21 to 40 px the large one, drawn exactly as baked (never scaled). Smaller text, the lock-screen time and any character the font lacks stay in the stock font.</div></div></section>
+<section><h2>3 &middot; What you filled</h2><div class="cov" id="cov"><span>load a sheet</span></div></section>
+<section><h2>4 &middot; Export for the Disc</h2><div class="row"><button id="exp" disabled>Download theme .zip</button><span class="sub" id="expn">load a sheet first</span></div>
+<ol class="sub" style="margin:10px 0 0;padding-left:18px"><li>Unzip it. You get one folder named after your theme.</li><li>Put that folder inside the <b>Themes</b> folder on the Disc's SD card (the card the songs are on). Make the Themes folder if it is not there.</li><li>Put the card back, open <b>Themes</b> on the Disc and pick it. A theme that fails to load is skipped and shown with the reason. Delete the folder to remove it.</li></ol></section>
+</div>
+<div><section><h2>Disc preview</h2>
+<div class="tabs" id="modes"><button class="on" data-m="real">Real player</button><button data-m="mock">Quick mock-up</button></div>
+<div id="realwrap"><div class="tabs" id="scr"></div><div class="stage"><canvas id="real" width="360" height="360" style="width:min(100%,540px);touch-action:none"></canvas></div>
+<div class="sub" id="pstat">Loading the player...</div>
+<div class="sub" style="margin-top:6px">This is the Disc's own UI code (LVGL + ui2) compiled to WebAssembly, loading the theme this page just packed from your sheets. Click and drag like the touch screen: tap menu rows, drag to scroll, swipe the Now Playing cover, drag queue rows by the grip. Music, covers and the clock are sample data, and the rim ring has no touch hardware here. Not tested on a real Disc yet.</div>
+<details style="margin-top:8px"><summary class="sub" style="cursor:pointer">Pack and player log</summary><pre id="plog" class="sub" style="white-space:pre-wrap;max-height:200px;overflow:auto"></pre></details></div>
+<div id="mockwrap" style="display:none"><div class="tabs" id="tabs"></div><div class="stage"><canvas id="disc" width="720" height="720" style="width:min(100%,540px)"></canvas></div>
+<div class="sub">Approximate: this draws your pieces on a mock-up of each screen at 360x360, with stock-looking stand-ins for slots you left empty. It is quick but not the real layout. Use the Real player tab for what the Disc will show.</div></div></section></div>
+</main>
+<script type="application/octet-stream" id="tpls">/*TPLS*/</script>
+<script type="application/octet-stream" id="w">/*WASM*/</script>
+<script>
+/*WASI*/
+/*PACK*/
+const D=/*DATA*/null;const $=s=>document.querySelector(s);const E={};D.elements.forEach(e=>E[e.id]=e);
+$('#fmt').textContent=D.format;
+const pal={bg:'#0e0f13',row:'#16171d',surf:'#1d1f29',line:'#2b2e3d',text:'#f2f3f8',mute:'#9ea3b8',a1:'#ff5fa8',a2:'#ffc247',charge:'#34c759'};
+const sheets={parts:null,screens:null};let slots={},tinted={},screen='Menu';
+// palette
+const pe=$('#pal');for(const r of D.roles.concat([['charge','Charge','#34c759']])){const l=document.createElement('label');l.innerHTML=r[1]+'<input type="color" value="'+pal[r[0]]+'">';l.firstChild.nextSibling.oninput=e=>{pal[r[0]]=e.target.value;tinted={};draw()};l.firstChild.nextSibling.dataset.k=r[0];pe.appendChild(l)}
+function setPal(k,v){pal[k]=v;pe.querySelector('[data-k="'+k+'"]').value=v}
+const hex=h=>[1,3,5].map(i=>parseInt(h.substr(i,2),16));
+// loading
+const esc=e=>{const p=sheets.parts;return p&&p.L.v===2&&D.v2?(D.v2.sc[e.id]||D.v2.layouts.parts.S):(e.sc||D.layouts.parts.S)};   // the piece's scale on the sheet that is loaded (a 2x sheet paints everything at twice the size)
+const pickL=(w,im)=>{const a=D.layouts[w],b=D.v2&&D.v2.layouts[w];return b&&Math.abs(im.width-b.W)<Math.abs(im.width-a.W)?b:a};
+function loadImg(f){return new Promise(r=>{const u=URL.createObjectURL(f),im=new Image();im.onload=()=>r(im);im.src=u})}
+function darkBlobs(c,W,H){}
+function findMarks(im,L){const W=im.width,H=im.height,cv=document.createElement('canvas');cv.width=W;cv.height=H;const x=cv.getContext('2d',{willReadFrequently:true});x.drawImage(im,0,0);
+const ww=Math.max(80,Math.floor(W*.09)),wh=Math.max(80,Math.floor(H*.09)),want=L.mark*W/L.W,out=[];
+for(let q=0;q<4;q++){const qx=q&1,qy=q>>1,x0=qx?W-ww:0,y0=qy?H-wh:0,d=x.getImageData(x0,y0,ww,wh).data,dark=new Uint8Array(ww*wh);
+for(let i=0;i<ww*wh;i++)dark[i]=d[i*4+3]>128&&Math.max(d[i*4],d[i*4+1],d[i*4+2])<70?1:0;
+const seen=new Uint8Array(ww*wh);let best=null;
+for(let s=0;s<ww*wh;s++){if(!dark[s]||seen[s])continue;const st=[s],px=[];seen[s]=1;let x1=1e9,x2=-1,y1=1e9,y2=-1;
+while(st.length){const p=st.pop();px.push(p);const px0=p%ww,py0=(p/ww)|0;if(px0<x1)x1=px0;if(px0>x2)x2=px0;if(py0<y1)y1=py0;if(py0>y2)y2=py0;
+for(const n of [p-1,p+1,p-ww,p+ww]){if(n<0||n>=ww*wh||seen[n]||!dark[n])continue;if((n===p-1&&px0===0)||(n===p+1&&px0===ww-1))continue;seen[n]=1;st.push(n)}}
+const bw=x2-x1+1,bh=y2-y1+1;if(bw<.6*want||bw>1.4*want||bh<.6*want||bh>1.4*want||px.length<.85*bw*bh)continue;
+let mx=0,my=0;for(const p of px){mx+=p%ww;my+=(p/ww)|0}mx/=px.length;my/=px.length;const dd=(qx?ww-mx:mx)**2+(qy?wh-my:my)**2;if(!best||dd<best.d)best={d:dd,cx:(x1+x2)/2+x0,cy:(y1+y2)/2+y0}}
+if(!best)return[null,'Registration mark '+(q+1)+' ('+['top left','top right','bottom left','bottom right'][q]+') not found: keep the MARKS layer visible and do not crop the sheet. (A sheet with no marks is accepted only at the exact template size.)'];out.push([best.cx,best.cy])}
+return[out,null]}
+function xform(m,L){const[a,b,c,d]=m,[e,f,g,h]=L.marks;const sx=((b[0]-a[0])+(d[0]-c[0]))/2/((f[0]-e[0])+(h[0]-g[0]))*2,sy=((c[1]-a[1])+(d[1]-b[1]))/2/((g[1]-e[1])+(h[1]-f[1]))*2;return[sx,sy,a[0]-e[0]*sx,a[1]-e[1]*sy]}
+function cut(im,L,T,e,rect){const[sx,sy,ox,oy]=T,[x,y,w,h]=rect,c=document.createElement('canvas');c.width=w;c.height=h;const g=c.getContext('2d',{willReadFrequently:true});g.imageSmoothingQuality='high';
+const X0=Math.round(ox+x*sx),Y0=Math.round(oy+y*sy),X1=Math.round(ox+(x+w)*sx),Y1=Math.round(oy+(y+h)*sy);g.drawImage(im,X0,Y0,X1-X0,Y1-Y0,0,0,w,h);
+const d=g.getImageData(0,0,w,h).data;let m=0;for(let i=3;i<d.length;i+=4)if(d[i]>m)m=d[i];return m<8?null:c}
+async function take(which,f){const d=$(which==='parts'?'#d1':'#d2'),note=d.querySelector('.note'),box=d.querySelector('.chk');
+if(!f){sheets[which]=null;box.style.display='none';note.textContent='';rebuild();return}
+const im=await loadImg(f);d.querySelector('img').src=im.src;box.style.display='block';
+const cv=document.createElement('canvas');cv.width=im.width;cv.height=im.height;const x=cv.getContext('2d',{willReadFrequently:true});x.drawImage(im,0,0);const a=x.getImageData(0,0,cv.width,cv.height).data;let t=0,N=0;for(let i=3;i<a.length;i+=28){N++;if(a[i]<250)t++}
+let msg=im.width+' x '+im.height+' px, '+Math.round(100*t/N)+'% transparent';let cls='note';
+const L=pickL(which,im);
+if(!t){msg+='. No transparency found: hide PAPER and GUIDE and export a PNG with alpha.';cls='note warn'}
+let[m,err]=findMarks(im,L);let used=false;if(err&&Math.abs(im.width-L.W)<=2&&Math.abs(im.height-L.H)<=2){m=L.marks;err=null;used=true}if(err){msg+='. '+err;cls='note warn';sheets[which]=null}else{
+const T=xform(m,L);if(Math.abs(T[0]/T[1]-1)>.02){msg+='. The sheet looks stretched: export without resizing.';cls='note warn';sheets[which]=null}else{sheets[which]={im,L,T};msg+=used?'. No corner marks visible, but the size matches the template exactly, so it is used as is.':'. Marks found.'}}
+note.className=cls;note.textContent=msg;d.classList.toggle('on',!!sheets[which]);rebuild()}
+document.querySelectorAll('.drop input').forEach((inp,i)=>inp.onchange=e=>take(i?'screens':'parts',e.target.files[0]));
+// drag and drop anywhere on the page: PNGs go to the parts or screens slot by shape, .ttf/.otf/.png glyph sheets to the font slot
+(function(){const ar=(w,im)=>[D.layouts[w]].concat(D.v2?[D.v2.layouts[w]]:[]).map(L=>Math.abs(Math.log((im.width/im.height)/(L.W/L.H)))).reduce((a,b)=>Math.min(a,b));
+let depth=0;const hl=on=>document.body.classList.toggle('dragging',on);
+addEventListener('dragenter',e=>{e.preventDefault();depth++;hl(true)});
+addEventListener('dragleave',e=>{e.preventDefault();if(--depth<=0){depth=0;hl(false)}});
+addEventListener('dragover',e=>{e.preventDefault();e.dataTransfer.dropEffect='copy'});
+addEventListener('drop',async e=>{e.preventDefault();depth=0;hl(false);const fs=[...e.dataTransfer.files];if(!fs.length)return;
+const fonts=fs.filter(f=>/\.(ttf|otf)$/i.test(f.name)),pngs=fs.filter(f=>/\.png$/i.test(f.name)||f.type==='image/png');
+if(fonts.length){takeFont(fonts);return}
+const taken={};for(const f of pngs){const im=await loadImg(f);let w=ar('parts',im)<=ar('screens',im)?'parts':'screens';
+if(/screen/i.test(f.name)&&!taken.screens)w='screens';else if(/part|marks|template/i.test(f.name)&&!/screen/i.test(f.name)&&!taken.parts)w='parts';
+if(taken[w]){const o=w==='parts'?'screens':'parts';if(!taken[o]&&Math.abs(ar('parts',im)-ar('screens',im))<.05)w=o}
+if(Math.min(ar('parts',im),ar('screens',im))>.15){takeFont(pngs);return}   // not a sheet shape: treat the PNGs as repainted glyph sheets
+taken[w]=1;await take(w,f)}});
+})();
+function rebuild(){slots={};tinted={};const cov=$('#cov');cov.innerHTML='';
+for(const w of ['parts','screens']){const S=sheets[w];if(!S)continue;for(const e of D.elements){if(e.sheet!==w||e.soon)continue;const r=S.L.cells[e.id];if(!r)continue;const c=cut(S.im,S.L,S.T,e,r);if(c)slots[e.id]=c}}
+if(sheets.parts){const L=sheets.parts.L,sw={};for(const k in L.swatches){const r=L.swatches[k],c=cut(sheets.parts.im,L,sheets.parts.T,null,[r[0]+20,r[1]+20,r[2]-40,r[3]-40]);if(c){const d=c.getContext('2d').getImageData(0,0,c.width,c.height).data,v=[[],[],[]];for(let i=0;i<d.length;i+=4)if(d[i+3]>128)for(let j=0;j<3;j++)v[j].push(d[i+j]);if(v[0].length){sw[k]='#'+v.map(a=>{a.sort((x,y)=>x-y);return a[a.length>>1].toString(16).padStart(2,'0')}).join('')}}}
+window.sw=sw;$('#swn').textContent=Object.keys(sw).length?Object.keys(sw).length+' colour squares found':'no colour squares painted'}
+let n=0;for(const e of D.elements){if(e.soon)continue;const on=!!slots[e.id];if(on)n++;const s=document.createElement('span');s.className=on?'ok':'';s.textContent=(on?'✓ ':'– ')+e.label;cov.appendChild(s)}
+if(!sheets.parts&&!sheets.screens)cov.innerHTML='<span>load a sheet</span>';if(FT.on){const s=document.createElement('span');s.className='ok';s.textContent='✓ Your letters';cov.appendChild(s)}draw();schedule()}
+$('#usesw').onclick=()=>{for(const k in (window.sw||{}))setPal(k,window.sw[k]);tinted={};draw();schedule()};
+// tinting: magenta family -> role colour * brightness, same classifier as the player (u2_cut_key)
+function roleCol(e){const r=e.id==='menusel'?'surf':(e.role||'text');return pal[r==='ovl'?'bg':r]||pal.text}
+function tint(id){const key=id;if(tinted[key])return tinted[key];const c=slots[id];if(!c)return null;const e=E[id],col=hex(e.kind==='bg'?pal.a2:roleCol(e)),o=document.createElement('canvas');o.width=c.width;o.height=c.height;const g=o.getContext('2d');const im=c.getContext('2d').getImageData(0,0,c.width,c.height),d=im.data;
+for(let i=0;i<d.length;i+=4){const r=d[i],gg=d[i+1],b=d[i+2],mx=Math.max(r,b),mn=Math.min(r,b);if(mx<8)continue;const wk=Math.max(0,Math.min(1,((mn-gg)/mx-.3)/.5))*Math.max(0,Math.min(1,(mn/mx-.6)/.3));if(wk<=0)continue;const L=mx/255;
+d[i]=col[0]*L*wk+r*(1-wk);d[i+1]=col[1]*L*wk+gg*(1-wk);d[i+2]=col[2]*L*wk+b*(1-wk);if(e.role==='ovl')d[i+3]*=1-.25*wk}
+g.putImageData(im,0,0);return tinted[key]=o}
+// drawing helpers (device px, 360x360)
+let g;const S2=2;
+function has(id){return !!slots[id]}
+function sprite(id,cx,cy,fb){const e=E[id],t=tint(id);if(t){const s=esc(e);g.drawImage(t,cx-e.w/2-e.bx,cy-e.h/2-e.by,t.width/s,t.height/s)}else if(fb)fb(cx,cy,e)}
+function nine(id,x,y,w,h,fb){const e=E[id],t=tint(id);if(!t){if(fb)fb(x,y,w,h);return}const s=esc(e),sl=e.slice*s,bx=e.bx*s,by=e.by*s,sw=e.w*s,sh=e.h*s,k=e.slice;
+const X=[bx,bx+sl,bx+sw-sl,bx+sw],Y=[by,by+sl,by+sh-sl,by+sh],DX=[x,x+k,x+w-k,x+w],DY=[y,y+k,y+h-k,y+h];
+for(let j=0;j<3;j++)for(let i=0;i<3;i++){const sw2=X[i+1]-X[i],sh2=Y[j+1]-Y[j],dw=DX[i+1]-DX[i],dh=DY[j+1]-DY[j];if(sw2>0&&sh2>0&&dw>0&&dh>0)g.drawImage(t,X[i],Y[j],sw2,sh2,DX[i],DY[j],dw,dh)}}
+function rr(x,y,w,h,r,f,st){g.beginPath();g.roundRect(x,y,w,h,r);if(f){g.fillStyle=f;g.fill()}if(st){g.strokeStyle=st;g.stroke()}}
+function txt(s,x,y,sz,col,al,wt){g.font=(wt||500)+' '+sz+'px system-ui,sans-serif';g.fillStyle=col;g.textAlign=al||'center';g.textBaseline='middle';g.fillText(s,x,y)}
+function backdrop(id){g.fillStyle=pal.bg;g.fillRect(0,0,360,360);const t=slots[id]?tint(id):null,b=!t&&slots.bg?tint('bg'):null;const u=t||b;if(u)g.drawImage(u,0,0,360,360)}
+function battery(x,y){sprite('battery',x,y,(cx,cy)=>{rr(cx-14,cy-6,26,12,3,null,pal.text);rr(cx-12,cy-4,16,8,1.5,pal.charge);g.fillStyle=pal.text;g.fillRect(cx+12,cy-2,2,4)})}
+function pill(x,y,w,s){nine('clockpill',x-w/2,y-17,w,34,(a,b,c,d)=>rr(a,b,c,d,d/2,'rgba(0,0,0,.45)'));txt(s,x,y,15,pal.text)}
+const fakeCover=(r)=>{const c=document.createElement('canvas');c.width=c.height=r*2;const k=c.getContext('2d'),gr=k.createLinearGradient(0,0,r*2,r*2);gr.addColorStop(0,'#3b6ea5');gr.addColorStop(.55,'#8a4fa3');gr.addColorStop(1,'#e07a5f');k.fillStyle=gr;k.fillRect(0,0,r*2,r*2);return c};
+function ring(){g.lineWidth=10;g.strokeStyle=pal.line;g.beginPath();g.arc(180,180,175,0,Math.PI*2);g.stroke();g.strokeStyle=pal.a1;g.beginPath();g.arc(180,180,175,-Math.PI/2,-Math.PI/2+Math.PI*.9);g.stroke();
+const a=-Math.PI/2+Math.PI*.9,kx=180+175*Math.cos(a),ky=180+175*Math.sin(a);if(has('rimknob'))sprite('rimknob',kx,ky);else{g.fillStyle=pal.text;g.beginPath();g.arc(kx,ky,7,0,7);g.fill()}}
+const SCREENS={
+Menu(){backdrop('bg_menu');battery(180,24);pill(180,52,88,'12:41');const items=['Now Playing','Albums','Artists','Playlists','Settings'];
+items.forEach((s,i)=>{const y=96+i*44;if(i===0){nine('menusel',40.5,y-24,279,48,(a,b,c,d)=>rr(a,b,c,d,14,pal.surf));}else nine('menurow',53,y-19,254,38,(a,b,c,d)=>rr(a,b,c,d,10,pal.row));txt(s,76,y,16,i?pal.mute:pal.text,'left',i?500:700)});
+ring()},
+'Now Playing'(){backdrop('bg_now');g.save();const r=78,cv=fakeCover(r);g.beginPath();g.arc(180,112,r,0,7);g.clip();g.drawImage(cv,180-r,112-r);g.restore();
+if(has('mask_song')){}
+txt('Midnight City',180,212,17,pal.text,'center',700);txt('M83',180,234,13,pal.mute);
+sprite('prev',108,288,(x,y)=>{g.fillStyle=pal.text;g.beginPath();g.moveTo(x+12,y-14);g.lineTo(x-8,y);g.lineTo(x+12,y+14);g.fill();g.fillRect(x-14,y-14,4,28)});
+sprite('pause',180,284,(x,y)=>{g.fillStyle=pal.surf;g.beginPath();g.arc(x,y,34,0,7);g.fill();g.fillStyle=pal.text;g.fillRect(x-11,y-13,8,26);g.fillRect(x+3,y-13,8,26)});
+sprite('next',252,288,(x,y)=>{g.fillStyle=pal.text;g.beginPath();g.moveTo(x-12,y-14);g.lineTo(x+8,y);g.lineTo(x-12,y+14);g.fill();g.fillRect(x+10,y-14,4,28)});
+battery(180,26);ring()},
+Queue(){backdrop('bg_queue');battery(180,24);nine('qgrab',160,44,40,6,(a,b,c,d)=>rr(a,b,c,d,3,pal.mute));
+['Midnight City','Intro','Wait','Outro'].forEach((s,i)=>{const y=62+i*74;nine('qrow',25,y,310,68,(a,b,c,d)=>rr(a,b,c,d,16,i==0?pal.surf:pal.row));txt(s,48,y+26,15,pal.text,'left',600);txt('M83',48,y+46,12,pal.mute,'left');sprite('qgrip',312,y+34,(x,y2)=>{g.fillStyle=pal.mute;g.fillRect(x-9,y2-5,19,2);g.fillRect(x-9,y2+3,19,2)})});ring()},
+USB(){backdrop('bg_usb');battery(180,24);sprite('usbon',180,150,(x,y)=>{g.fillStyle=pal.surf;g.beginPath();g.arc(x,y,54,0,7);g.fill();g.fillStyle=pal.a2;g.fillRect(x-4,y-24,8,48)});
+nine('usbchip',115,232,130,31,(a,b,c,d)=>rr(a,b,c,d,d/2,pal.surf));txt('Connected',180,248,13,pal.text);ring()},
+Lock(){backdrop('bg_lock');battery(180,30);txt('12:41',180,150,64,pal.text,'center',700);txt('Wednesday, Dec 2',180,205,16,pal.mute);
+sprite('lockchev',180,300,(x,y)=>{g.strokeStyle=pal.mute;g.lineWidth=3;g.beginPath();g.moveTo(x-9,y+3);g.lineTo(x,y-3);g.lineTo(x+9,y+3);g.stroke()});txt('Swipe up',180,324,12,pal.mute)},
+Popups(){backdrop('bg');nine('toast',97,34,166,32,(a,b,c,d)=>rr(a,b,c,d,d/2,pal.surf));txt('Added to queue',180,50,13,pal.text);
+nine('toast_big',93,84,173,55,(a,b,c,d)=>rr(a,b,c,d,18,pal.surf));txt('Volume 12',180,111,15,pal.text);
+[0,1,2].forEach(i=>{nine('poprow',122,152+i*49,115,45,(a,b,c,d)=>rr(a,b,c,d,12,i?pal.surf:pal.row));txt(['Play next','Add to playlist','Remove'][i],180,152+i*49+22,13,pal.text)});
+nine('bubble',60,236,46,40,(a,b,c,d)=>rr(a,b,c,d,14,pal.text));txt('M',83,256,18,pal.bg,'center',700);
+nine('chipon',118,300,121,29,(a,b,c,d)=>rr(a,b,c,d,d/2,pal.a2));txt('Shuffle',178,314,13,pal.bg);nine('tabon',250,236,75,26,(a,b,c,d)=>rr(a,b,c,d,d/2,pal.text));txt('Songs',287,249,12,pal.bg)}};
+function draw(){const c=$('#disc');g=c.getContext('2d');g.setTransform(2,0,0,2,0,0);g.save();g.beginPath();g.arc(180,180,180,0,7);g.clip();SCREENS[screen]();g.restore()}
+const tb=$('#tabs');Object.keys(SCREENS).forEach(k=>{const b=document.createElement('button');b.textContent=k;b.className=k===screen?'on':'';b.onclick=()=>{screen=k;[...tb.children].forEach(x=>x.className=x===b?'on':'');draw()};tb.appendChild(b)});
+draw();
+
+// ---- letters: a font file baked to the theme's glyph sheets ----
+const FT={on:false,info:null,fam:null,name:'',lic:'',crisp:false,px:{small:0,large:0},bake:{},ov:{small:{},large:{}},n:0};
+const kids=['small','large'];
+function licNow(){const v=$('#flic').value;return v==='*'?$('#flicx').value.trim():v}
+function fontView(){const p=[],st=[];
+ for(const k of kids){const B=FT.bake[k];if(!B&&!Object.keys(FT.ov[k]).length)continue;
+  if(B&&!Object.keys(FT.ov[k]).length)st.push((k==='small'?'Small':'Large')+': '+B.px+' px'+(FT.px[k]?'':' (auto)')+(B.bad.length?' <span class="warn">does not fit: '+B.bad.join(' ')+' (lower the size)</span>':', every letter fits')+fitNote(B.fit));
+  else st.push((k==='small'?'Small':'Large')+': '+(B?B.px+' px, ':'')+'with your repainted page'+(Object.keys(FT.ov[k]).length>1?'s':''))}
+ const B=FT.bake.small||FT.bake.large;if(B&&B.missing.length)st.push('Not in this font, so the stock font draws them: '+B.missing.join(''));
+ if(FT.info&&U2F.restricted(FT.info))st.push('<span class="warn">This font\'s own flag says it must not be embedded. Baking it into a theme redistributes it: only use it if you have the right to.</span>');
+ if(!licNow())st.push('<span class="warn">Name the licence above. A theme with a font and no licence is flagged by the validator, and you should not sell one.</span>');
+ $('#fstat').innerHTML=st.join('<br>')}
+/* what the player does with the labels that are wider than their box: squeeze the letters (not a pixel font), else scroll them */
+function fitNote(f){if(!f)return'';const o=[];if(f.squeezed.length)o.push('<br>&nbsp;&nbsp;squeezed to fit: '+f.squeezed.map(x=>x[0]+' '+x[1]+'%').join(', '));if(f.scroll.length)o.push('<br>&nbsp;&nbsp;<span class="warn">too wide even squeezed, so they scroll: '+f.scroll.join(', ')+'. A smaller size or a narrower font keeps them still.</span>');return o.length?o.join(''):'<br>&nbsp;&nbsp;every fixed label fits'}
+function rebake(){if(!FT.on)return;for(const k of kids){if(!FT.info){FT.bake[k]=null;continue}
+  FT.bake[k]=FT.px[k]?U2F.bake(FT.info,FT.fam,k,FT.px[k],FT.crisp):U2F.autoFit(FT.info,FT.fam,k,FT.crisp);
+  for(const pg of['a','b'])if(FT.ov[k][pg])FT.bake[k].pages[pg]=FT.ov[k][pg]
+  FT.bake[k].fit=U2F.fit(k,FT.bake[k],FT.crisp)}
+ FT.lic=licNow();fontView();schedule()}
+async function takeFont(files){const note=$('#d3 .note');note.className='note';note.textContent='';
+ for(const f of files){const nm=f.name.toLowerCase();
+  if(/\.(ttf|otf)$/.test(nm)){try{const buf=await f.arrayBuffer(),info=U2F.parse(buf),fam='U2Drop'+(++FT.n),ff=new FontFace(fam,buf);await ff.load();document.fonts.add(ff);
+    FT.info=info;FT.fam=fam;FT.name=info.full||info.family||f.name.replace(/\.[^.]+$/,'');FT.on=true;FT.ov={small:{},large:{}};FT.px={small:0,large:0};$('#fpxs').value='';$('#fpxl').value='';
+    const g=U2F.guess(info);$('#flic').value=g||'';$('#flicx').style.display='none';
+    note.textContent=FT.name+(g?' - its own licence text says '+g+'.':' - the font does not state a licence I recognise: pick one above.')}catch(e){note.className='note warn';note.textContent='Could not read this font: '+e.message;return}}
+  else if(/\.png$/.test(nm)){const im=await loadImg(f),m=/_(small|large)_(a|b)/.exec(nm);let k=null;
+    for(const kk of kids){const d=U2F.pageDim(kk);if(im.width===d[0]&&im.height===d[1])k=kk}
+    if(!k){note.className='note warn';note.textContent=f.name+' is '+im.width+' x '+im.height+': a glyph sheet is '+kids.map(kk=>U2F.pageDim(kk).join(' x ')+' ('+kk+')').join(' or ');return}
+    const pg=m?m[2]:/_b\b|_b\./.test(nm)?'b':'a',a8=U2F.fromImage(im,k);FT.ov[k][pg]=a8;
+    if(!FT.on){FT.on=true;FT.info=null}
+    if(!FT.info){const S=FT.bake[k]||(FT.bake[k]={pages:{a:new Uint8Array(U2F.pageDim(k)[0]*U2F.pageDim(k)[1]),b:new Uint8Array(U2F.pageDim(k)[0]*U2F.pageDim(k)[1])},base:U2F.size(k)[1]-Math.floor(U2F.size(k)[1]/5),space:U2F.size(k)[0]>>1,bad:[],missing:[],px:0});S.pages[pg]=a8}
+    note.textContent='Took '+f.name+' as the '+k+' sheet, page '+pg+'.'}}
+ $('#fbox').style.display=FT.on?'block':'none';$('#d3').classList.toggle('on',FT.on);rebake()}
+$('#d3 input').onchange=e=>takeFont([...e.target.files]);
+$('#flic').onchange=()=>{$('#flicx').style.display=$('#flic').value==='*'?'':'none';FT.lic=licNow();fontView();schedule()};$('#flicx').oninput=()=>{FT.lic=licNow();fontView();schedule()};
+$('#fpxs').oninput=()=>{FT.px.small=Math.max(0,Math.min(20,+$('#fpxs').value||0));rebake()};$('#fpxl').oninput=()=>{FT.px.large=Math.max(0,Math.min(32,+$('#fpxl').value||0));rebake()};
+$('#fcrisp').onchange=()=>{FT.crisp=$('#fcrisp').checked;rebake()};
+$('#frm').onclick=()=>{FT.on=false;FT.info=null;FT.bake={};FT.ov={small:{},large:{}};$('#fbox').style.display='none';$('#d3').classList.remove('on');$('#d3 .note').textContent='';$('#d3 input').value='';schedule()};
+$('#fpng').onclick=async()=>{for(const k of kids){const B=FT.bake[k];if(!B)continue;for(const pg of['a','b']){const c=U2F.toCanvas(k,B.pages[pg]),b=await new Promise(r=>c.toBlob(r,'image/png'));await saveAs({filename:'letters_'+k+'_'+pg+'.png',data:b})}}};
+function fontMeta(){if(!FT.on)return null;/* the Disc's JSON reader refuses long strings and escapes: only plain printable text goes in theme.json */const clean=(s,n)=>String(s||'').replace(/[^\x20-\x7e]/g,'').replace(/["\\]/g,'').trim().slice(0,n);const F={name:clean(FT.name,40),license:clean(licNow(),48),crisp:!!FT.crisp};
+ for(const k of kids)if(FT.bake[k]){const[cw,ch]=U2F.size(k);F[k]={pages:FT.bake[k].pages,base:Math.max(1,Math.min(ch,FT.bake[k].base)),space:Math.max(1,Math.min(cw*2,FT.bake[k].space))}}
+ const t=FT.info;F.licenseText='Font: '+F.name+'\nLicence named by the theme author: '+(F.license||'(none given)')+(t?'\n\n'+[t.copyright,t.license,t.licenseUrl].filter(Boolean).join('\n'):'')+'\n';return F}
+// ---- templates (embedded, gzip) ----
+const TPL=[['ui2_template_marks.png','Parts sheet (.png)','the one to paint on: corner marks only'],['ui2_template_guide.png','Parts guide (.png)','labelled boxes, for reference'],['ui2_screens_marks.png','Screens sheet (.png)','per-screen backdrops, optional'],['ui2_screens_guide.png','Screens guide (.png)',''],['ui2_template.psd','Layered PSD','PAPER, ART, GUIDE, MARKS layers'],['ui2_template_print_A4.pdf','Print A4 (.pdf)','draw on paper, photograph it'],['ui2_template_print_Letter.pdf','Print Letter (.pdf)',''],['ui2_screens_print_A4.pdf','Screens print A4 (.pdf)',''],['ui2_screens_print_Letter.pdf','Screens print Letter (.pdf)',''],['ELEMENTS.md','Element list (.md)','every piece, its size and corner']];
+const TPL2=[['2x_ui2_template_marks.png','2x Parts sheet (.png)','7600 px wide, paint at twice the detail; the builder shrinks it'],['2x_ui2_template_guide.png','2x Parts guide (.png)',''],['2x_ui2_screens_marks.png','2x Screens sheet (.png)',''],['2x_ui2_screens_guide.png','2x Screens guide (.png)',''],['2x_layers_1_PAPER.png','2x layer: PAPER','stack the four layers in your editor (no PSD at 2x)'],['2x_layers_2_ART_draw_here.png','2x layer: ART',''],['2x_layers_3_GUIDE.png','2x layer: GUIDE',''],['2x_layers_4_MARKS_keep_visible.png','2x layer: MARKS','']];
+let TPLD=null;
+async function tplData(){if(TPLD)return TPLD;const j=JSON.parse($('#tpls').textContent.trim()||'{}');TPLD={};for(const k in j){const bin=Uint8Array.from(atob(j[k]),c=>c.charCodeAt(0));TPLD[k]=new Uint8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer())}return TPLD}
+async function tplSave(names,fname){const n=$('#tpln'); try{const d=await tplData();if(names.length==1){await saveAs({filename:names[0],data:new Blob([d[names[0]]])})}else{await saveAs({filename:fname,data:makeZip(names.map(k=>({name:k,data:d[k]})))})}n.textContent='Saved '+(names.length==1?names[0]:fname)}catch(e){n.textContent=e&&e.code==='declined'?'Not saved.':'Could not save: '+(e&&e.message||e)}}
+(()=>{const b=$('#tplb');for(const [f,l,s] of TPL){const x=document.createElement('button');x.className='g';x.textContent=l;if(s)x.title=s;x.onclick=()=>tplSave([f]);b.appendChild(x)}
+ if(D.v2)for(const [f,l,s] of TPL2){const x=document.createElement('button');x.className='g';x.textContent=l;if(s)x.title=s;x.onclick=()=>tplSave([f]);b.appendChild(x)}
+ const a=document.createElement('button');a.textContent='All templates (.zip)';a.onclick=()=>tplSave(TPL.map(z=>z[0]),'project-home-templates.zip');if(D.v2){const a2=document.createElement('button');a2.textContent='All 2x templates (.zip)';a2.onclick=()=>tplSave(TPL2.map(z=>z[0]),'project-home-templates-2x.zip');b.prepend(a2)}b.prepend(a)})();
+// ---- zip (stored, no compression) ----
+const CRC=(()=>{const t=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0}return t})();
+function crc32(b){let c=0xFFFFFFFF;for(let i=0;i<b.length;i++)c=CRC[(c^b[i])&255]^(c>>>8);return(c^0xFFFFFFFF)>>>0}
+function makeZip(entries){const enc=new TextEncoder(),parts=[],cd=[];let off=0;
+ for(const e of entries){const nm=enc.encode(e.name),crc=crc32(e.data),sz=e.data.length,lh=new Uint8Array(30+nm.length),v=new DataView(lh.buffer);
+  v.setUint32(0,0x04034b50,true);v.setUint16(4,20,true);v.setUint16(6,0x0800,true);v.setUint16(12,0x21,true);v.setUint32(14,crc,true);v.setUint32(18,sz,true);v.setUint32(22,sz,true);v.setUint16(26,nm.length,true);lh.set(nm,30);
+  const ch=new Uint8Array(46+nm.length),c=new DataView(ch.buffer);c.setUint32(0,0x02014b50,true);c.setUint16(4,20,true);c.setUint16(6,20,true);c.setUint16(8,0x0800,true);c.setUint16(14,0x21,true);c.setUint32(16,crc,true);c.setUint32(20,sz,true);c.setUint32(24,sz,true);c.setUint16(28,nm.length,true);c.setUint32(42,off,true);ch.set(nm,46);
+  parts.push(lh,e.data);cd.push(ch);off+=lh.length+sz}
+ const cdsz=cd.reduce((a,b)=>a+b.length,0),end=new Uint8Array(22),d=new DataView(end.buffer);d.setUint32(0,0x06054b50,true);d.setUint16(8,entries.length,true);d.setUint16(10,entries.length,true);d.setUint32(12,cdsz,true);d.setUint32(16,off,true);
+ return new Blob([...parts,...cd,end],{type:'application/zip'})}
+let LAST=null;
+async function previewJpeg(){const src=(slots.preview&&slots.preview)||null,o=document.createElement('canvas');o.width=o.height=192;const g=o.getContext('2d');
+ if(src)g.drawImage(src,0,0,192,192);else{g.fillStyle='#000';g.fillRect(0,0,192,192);g.drawImage($('#real'),0,0,360,360,0,0,192,192)}
+ return new Uint8Array(await new Promise(r=>o.toBlob(b=>b.arrayBuffer().then(a=>r(a)),'image/jpeg',.88)))}
+async function exportZip(){if(!LAST)return null;const files=Object.assign({},LAST.files);if(!files['preview.jpg'])files['preview.jpg']=await previewJpeg();
+ const ents=Object.keys(files).sort().map(k=>({name:LAST.id+'/'+k,data:files[k]}));return makeZip(ents)}
+let DL=null;
+async function saveAs(o){if(DL)return DL.save(o);const b=o.data instanceof Blob?o.data:new Blob([o.data]),a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=o.filename;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},5000)}
+$('#exp').onclick=async()=>{if(!LAST)return;try{const b=await exportZip();await saveAs({filename:LAST.id+'.zip',data:b});$('#expn').textContent='Saved '+LAST.id+'.zip ('+Math.round(b.size/1024)+' KB)'}catch(e){$('#expn').textContent=e&&e.code==='declined'?'Not saved.':'Could not save: '+(e&&e.message||e)}};
+// ---- the real player (WebAssembly) ----
+let wasmBytes=null,PL=null,raf=0,gen=0,timer=0,curS=['goto',0],last=0,acc=0;
+async function getWasm(){if(wasmBytes)return wasmBytes;const bin=Uint8Array.from(atob($('#w').textContent.trim()),c=>c.charCodeAt(0));wasmBytes=new Uint8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());return wasmBytes}
+function schedule(){clearTimeout(timer);timer=setTimeout(startPlayer,350)}
+$('#tname').oninput=schedule;$('#tmode').onchange=schedule;
+async function startPlayer(){const my=++gen;cancelAnimationFrame(raf);PL=null;const log=[],st=$('#pstat');st.textContent='Starting the player...';
+ try{const files={};const order=D.elements.filter(e=>!e.soon).map(e=>e.id);let id='MyTheme';
+  if(Object.keys(slots).length||FT.on){id=($('#tname').value||'MyTheme').replace(/[^A-Za-z0-9_-]+/g,'')||'MyTheme';const colours=$('#tmode').value==='fixed'?Object.fromEntries(D.roles.map(r=>[r[0],pal[r[0]]])):{};   /* a fixed theme IS its colours: the ones shown in section 2 ("Use my colour squares" fills those) */
+   const res=U2.pack(slots,E,order,colours,D,{name:$('#tname').value||id,mode:$('#tmode').value,font:fontMeta()});LAST={id,files:res.files};$('#exp').disabled=false;$('#expn').textContent='Ready: '+id+'.zip';
+   for(const k in res.files)files['/themes/'+id+'/'+k]=res.files[k];files['/tmp/ui2_theme.cur']=new TextEncoder().encode(id+'\n'+new TextDecoder().decode(res.files['theme.json']));
+   log.push('packed '+res.filled.length+' pieces ('+Object.values(res.files).reduce((a,b)=>a+b.length,0)+' bytes), '+res.empty.length+' left to the stock look; colours: '+res.theme.colors.mode)}
+  else{log.push('no sheet loaded: showing the stock look');LAST=null;$('#exp').disabled=true}
+  const vfs=makeVfs(files);vfs.walk('/themes',true);vfs.walk('/tmp',true);let mem;
+  const{instance}=await WebAssembly.instantiate(await getWasm(),{wasi_snapshot_preview1:makeWasi(vfs,()=>mem,s=>log.push(s.trimEnd()))});
+  if(my!==gen)return;mem=instance.exports.memory;const x=instance.exports;x.sim_init();
+  PL={x,get mem(){return mem},ctx:$('#real').getContext('2d'),img:new ImageData(360,360)};goScreen(curS[0],curS[1]);
+  st.textContent='Real player running'+(Object.keys(slots).length||FT.on?' with your theme.':' (stock look, no theme loaded).');$('#plog').textContent=log.join('\n');
+  last=0;acc=0;raf=requestAnimationFrame(frame)}
+ catch(e){st.textContent='Could not start the player: '+e.message;$('#plog').textContent=log.join('\n')+'\n'+e.stack}}
+function frame(t){if(!PL)return;const dt=Math.min(100,last?t-last:16);last=t;acc+=dt;const ms=Math.floor(acc);acc-=ms;PL.x.sim_step(ms);
+ const fb=new Uint32Array(PL.mem.buffer,PL.x.sim_fb(),129600),o=new Uint32Array(PL.img.data.buffer);for(let i=0;i<129600;i++){const p=fb[i];o[i]=0xFF000000|((p&255)<<16)|(p&0xFF00)|((p>>16)&255)}
+ PL.ctx.putImageData(PL.img,0,0);raf=requestAnimationFrame(frame)}
+function goScreen(kind,n){curS=[kind,n];if(!PL)return;if(kind==='goto')PL.x.sim_goto(n);else PL.x.sim_special(n)}
+const SCR=[['Menu','goto',0],['Library','goto',1],['Now Playing','goto',2],['Queue','goto',3],['Genres','goto',6],['USB DAC','goto',8],['Lock','special',1],['Themes','special',2]];
+SCR.forEach((s,i)=>{const b=document.createElement('button');b.textContent=s[0];b.className=i?'':'on';b.onclick=()=>{[...$('#scr').children].forEach(x=>x.className=x===b?'on':'');goScreen(s[1],s[2])};$('#scr').appendChild(b)});
+{const cv=$('#real');let down=0;const pt=e=>{if(!PL)return;const r=cv.getBoundingClientRect();PL.x.sim_pointer(Math.round((e.clientX-r.left)*360/r.width),Math.round((e.clientY-r.top)*360/r.height),down)};
+cv.addEventListener('pointerdown',e=>{cv.setPointerCapture(e.pointerId);down=1;pt(e);e.preventDefault()});cv.addEventListener('pointermove',e=>{if(down)pt(e)});
+const up=e=>{if(down){down=0;pt(e)}};cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up)}
+$('#modes').onclick=e=>{const m=e.target.dataset.m;if(!m)return;[...$('#modes').children].forEach(x=>x.className=x===e.target?'on':'');$('#realwrap').style.display=m==='real'?'':'none';$('#mockwrap').style.display=m==='mock'?'':'none';if(m==='mock')draw()};
+startPlayer();
+</script></body></html>

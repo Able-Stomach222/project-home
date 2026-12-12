@@ -41,6 +41,7 @@ int ui_screen_backlight_on(void);
 #include <time.h>
 #include <unistd.h>
 #include <ctype.h>
+const lv_font_t *u2_font_px(int px, int w);   /* ui2.c: the theme's font at a panel-pixel size */
 
 
 LV_FONT_DECLARE(font_icons_28)
@@ -557,6 +558,7 @@ static int transport_local(const char *cmd)
     int is_prev = !strcmp(cmd, "0201000C0002");
     int is_toggle = !strcmp(cmd, "0201000C0000");
     if(!is_next && !is_prev && !is_toggle) return -1;
+    if(is_next || is_prev){ extern void ui_note_user_play(void); ui_note_user_play(); }
     if(modes_output_busy()){ ui_toast("Switching output - try again"); return -1; }
     if(ui_receiver_active()){   /* the receiver owns playback: its frames only, never book seek or the local play hint */
         int rc = ui_receiver_transport(cmd);
@@ -1615,6 +1617,7 @@ static void fsart_reload_img(void){
 /* The parent supplies the crop; the provider supplies borrowed sharp pixels. */
 void ui_np_cover_changed(void)
 {
+    u2dev_sharp_changed();   /* ui2 Now Playing: swap its backdrop to/from the sharp decode (also called just before that decode is freed) */
     if (!cover_img) return;
     int bauhaus = !strcmp(theme_kit()->id, "bauhaus");
     const lv_image_dsc_t *sharp = bauhaus ? sharp_cover_get() : NULL;
@@ -3519,11 +3522,25 @@ void ui_update(const track_state_t *st)
 static lv_obj_t *g_vol_panel, *g_vol_arc, *g_vol_num;
 static lv_timer_t *g_vol_timer;
 static int g_vol_suppress;   /* 1 while we set the arc programmatically (no echo loop) */
+static lv_color_t vol_num_col(void){ uint32_t c = 0xf0f1f6; return theme_color_from_rgb(c); }
+/* ui2: the number alone, big; stock: "36/40" or the receiver's percent */
+static void vol_fmt(char *b, size_t n, int vol, int remote, int receiver){
+    if(u2dev_enabled()){ if(remote && receiver < 0) snprintf(b, n, "--"); else snprintf(b, n, "%d", remote ? receiver : vol); return; }
+    if(remote){ if(receiver < 0) snprintf(b, n, "--"); else snprintf(b, n, "%d%%", receiver); }
+    else snprintf(b, n, "%d/%d", vol, VOL_MAX);
+}
 static uint32_t g_vol_last_send;  /* throttle: tick of the last 0715 we sent */
 static lv_obj_t *g_vol_target;
 static int g_vol_pending;         /* 1 if a value changed but was throttled (commit on release) */
+static void vol_opa_exec(void *o, int32_t v){ lv_obj_set_style_opa((lv_obj_t *)o, (lv_opa_t)v, 0); }
+static void vol_fade_done(lv_anim_t *a){ lv_obj_t *o = (lv_obj_t *)a->var; if(o && lv_obj_is_valid(o)){ lv_obj_add_flag(o, LV_OBJ_FLAG_HIDDEN); lv_obj_set_style_opa(o, LV_OPA_COVER, 0); } }
+static void vol_fade_out(void){   /* the dial fades away (200 ms), then is hidden */
+    if(!g_vol_panel || !lv_obj_is_valid(g_vol_panel) || lv_obj_has_flag(g_vol_panel, LV_OBJ_FLAG_HIDDEN) || lv_anim_get(g_vol_panel, vol_opa_exec)) return;
+    lv_anim_t a; lv_anim_init(&a); lv_anim_set_var(&a, g_vol_panel); lv_anim_set_exec_cb(&a, vol_opa_exec); lv_anim_set_values(&a, 255, 0);
+    lv_anim_set_duration(&a, 200); lv_anim_set_path_cb(&a, lv_anim_path_ease_out); lv_anim_set_completed_cb(&a, vol_fade_done); lv_anim_start(&a);
+}
 static void vol_hide_cb(lv_timer_t *t){
-    if(g_vol_panel) lv_obj_add_flag(g_vol_panel, LV_OBJ_FLAG_HIDDEN);
+    vol_fade_out();
     lv_timer_pause(t);
 }
 /* Throttle volume commits to <=1 per 120ms while dragging (the arc fires
@@ -3537,12 +3554,7 @@ static void vol_arc_cb(lv_event_t *e)
     int v = lv_arc_get_value(g_vol_arc);
     char b[12];
     int remote = playback_source() != PB_SRC_LOCAL;
-    if(remote){
-        int receiver = ui_beam_volume();
-        if(receiver < 0) snprintf(b, sizeof b, "--");
-        else snprintf(b, sizeof b, "%d%%", receiver);
-    }
-    else snprintf(b, sizeof b, "%d/%d", v, VOL_MAX);
+    vol_fmt(b, sizeof b, v, remote, remote ? ui_beam_volume() : 0);
     lv_label_set_text(g_vol_num, b);
     if(code == LV_EVENT_VALUE_CHANGED){
         if(lv_tick_elaps(g_vol_last_send) >= 120){
@@ -3562,6 +3574,48 @@ static void vol_arc_cb(lv_event_t *e)
         if(remote) ui_show_volume(0);
     }
 }
+/* ui2: the volume ring takes the same hands as the Now Playing ring - drag along the ring to set the level where the finger is (it sticks at 0 / max rather than
+ * jumping across the top), or press anywhere inside and turn the finger round (one full turn = the whole range) */
+static int g_vg_mode, g_vg_rpr, g_vg_rps; static float g_vg_ang, g_vg_v;
+static void vol_set_live(int v){
+    if(v < 0) v = 0; if(v > VOL_MAX) v = VOL_MAX;
+    if(v == lv_arc_get_value(g_vol_arc)) return;
+    lv_arc_set_value(g_vol_arc, v); lv_obj_send_event(g_vol_arc, LV_EVENT_VALUE_CHANGED, NULL);
+}
+static uint32_t g_vg_t0; static int g_vg_x0, g_vg_y0, g_vg_moved;   /* a short tap inside the dial (not on the ring) closes it */
+static void vol_panel_cb(lv_event_t *e){
+    lv_event_code_t c = lv_event_get_code(e); lv_indev_t *in = lv_indev_active(); if(!in || !g_vol_arc) return;
+    lv_point_t p; lv_indev_get_point(in, &p);
+    float dx = p.x - 180.f, dy = p.y - 180.f, a = atan2f(dx, -dy) * 57.2957795f; if(a < 0) a += 360.f;
+    if(c == LV_EVENT_PRESSED){
+        lv_obj_add_state(g_vol_arc, LV_STATE_PRESSED); g_vg_t0 = lv_tick_get(); g_vg_x0 = p.x; g_vg_y0 = p.y; g_vg_moved = 0;
+        g_vg_mode = (dx * dx + dy * dy >= 140.f * 140.f); g_vg_ang = a; g_vg_v = (float)lv_arc_get_value(g_vol_arc); g_vg_rpr = -1; g_vg_rps = 0;
+        if(g_vol_timer){ lv_timer_reset(g_vol_timer); lv_timer_resume(g_vol_timer); }
+    } else if(c == LV_EVENT_PRESSING){
+        if(abs(p.x - g_vg_x0) > 12 || abs(p.y - g_vg_y0) > 12) g_vg_moved = 1;
+        if(g_vg_mode){   /* on the ring: the level is the finger's place round it */
+            int raw = (int)(a / 3.6f + 0.5f), v = raw; if(raw >= 100) raw = 0;
+            if(g_vg_rpr < 0){ g_vg_rpr = raw; g_vg_rps = 0; }
+            else {
+                if(g_vg_rps == 1){ if(raw > 50) v = 0; else g_vg_rps = 0; }
+                else if(g_vg_rps == 2){ if(raw < 50) v = 100; else g_vg_rps = 0; }
+                else if(raw - g_vg_rpr > 50){ g_vg_rps = 1; v = 0; }
+                else if(g_vg_rpr - raw > 50){ g_vg_rps = 2; v = 100; }
+                g_vg_rpr = raw;
+            }
+            vol_set_live((int)lrintf(v * (float)VOL_MAX / 100.f)); g_vg_v = (float)lv_arc_get_value(g_vol_arc);
+        } else {         /* inside: turn the finger round */
+            float da = a - g_vg_ang; if(da > 180.f) da -= 360.f; if(da < -180.f) da += 360.f; g_vg_ang = a;
+            g_vg_v += da / 360.f * VOL_MAX; if(g_vg_v < 0) g_vg_v = 0; if(g_vg_v > VOL_MAX) g_vg_v = (float)VOL_MAX;
+            vol_set_live((int)lrintf(g_vg_v));
+        }
+        if(g_vol_timer){ lv_timer_reset(g_vol_timer); lv_timer_resume(g_vol_timer); }
+    } else if(c == LV_EVENT_RELEASED || c == LV_EVENT_PRESS_LOST){
+        lv_obj_remove_state(g_vol_arc, LV_STATE_PRESSED);
+        lv_obj_send_event(g_vol_arc, LV_EVENT_RELEASED, NULL);   /* commits the last value */
+        if(c == LV_EVENT_RELEASED && !g_vg_mode && !g_vg_moved && lv_tick_get() - g_vg_t0 < 350 && g_vol_panel){ vol_fade_out(); if(g_vol_timer) lv_timer_pause(g_vol_timer); }   /* a tap on the empty middle: done */
+    }
+}
 void ui_show_volume(int vol)
 {
     int remote = playback_source() != PB_SRC_LOCAL, receiver = remote ? ui_beam_volume() : -1;
@@ -3571,7 +3625,7 @@ void ui_show_volume(int vol)
         /* translucent circular backdrop, centred */
         g_vol_panel = lv_obj_create(top);
         lv_obj_remove_style_all(g_vol_panel);
-        lv_obj_set_size(g_vol_panel, 200, 200);
+        lv_obj_set_size(g_vol_panel, u2dev_enabled() ? 360 : 200, u2dev_enabled() ? 360 : 200);
         lv_obj_center(g_vol_panel);
         lv_obj_set_style_radius(g_vol_panel, LV_RADIUS_CIRCLE, LV_PART_MAIN);
         lv_obj_set_style_bg_color(g_vol_panel, TC(CANVAS), LV_PART_MAIN);
@@ -3581,10 +3635,10 @@ void ui_show_volume(int vol)
         kit_keep(g_vol_panel);   /* the round volume dial stays round in every theme; its arc and number take the theme */
 
         g_vol_arc = lv_arc_create(g_vol_panel);
-        lv_obj_set_size(g_vol_arc, 184, 184);
+        lv_obj_set_size(g_vol_arc, u2dev_enabled() ? 346 : 184, u2dev_enabled() ? 346 : 184);
         lv_obj_center(g_vol_arc);
-        lv_arc_set_rotation(g_vol_arc, 135);
-        lv_arc_set_bg_angles(g_vol_arc, 0, 270);
+        lv_arc_set_rotation(g_vol_arc, u2dev_enabled() ? 270 : 135);
+        lv_arc_set_bg_angles(g_vol_arc, 0, u2dev_enabled() ? 360 : 270);
         lv_arc_set_range(g_vol_arc, 0, VOL_MAX);
         lv_obj_set_style_arc_width(g_vol_arc, 10, LV_PART_MAIN);
         lv_obj_set_style_arc_width(g_vol_arc, 10, LV_PART_INDICATOR);
@@ -3592,6 +3646,16 @@ void ui_show_volume(int vol)
         lv_obj_set_style_arc_color(g_vol_arc, TC(CONTROL_FILL), LV_PART_INDICATOR);
         /* the knob in the theme's accent: unset, it fell back to LVGL's own default (blue in Default dark, red in light) */
         lv_obj_set_style_bg_color(g_vol_arc, TC(ACCENT_PRIMARY), LV_PART_KNOB);
+        if(u2dev_enabled()){ uint32_t c_bg = 0x15161b, c_trk = 0x2c2f40, c_fill = 0xf0f1f6, c_knob = 0xffffff;   /* ui2: the prototype's volume overlay: a full ring round the whole screen, a big number, no stock panel look */
+            lv_obj_set_style_bg_color(g_vol_panel, theme_color_from_rgb(c_bg), LV_PART_MAIN); lv_obj_set_style_bg_opa(g_vol_panel, 232, LV_PART_MAIN);
+            lv_obj_set_style_arc_width(g_vol_arc, 7, LV_PART_MAIN); lv_obj_set_style_arc_width(g_vol_arc, 7, LV_PART_INDICATOR);
+            lv_obj_set_style_arc_color(g_vol_arc, theme_color_from_rgb(c_trk), LV_PART_MAIN); lv_obj_set_style_arc_color(g_vol_arc, theme_color_from_rgb(c_fill), LV_PART_INDICATOR);
+            lv_obj_set_style_arc_rounded(g_vol_arc, false, LV_PART_MAIN); lv_obj_set_style_arc_rounded(g_vol_arc, false, LV_PART_INDICATOR);
+            lv_obj_set_style_bg_color(g_vol_arc, theme_color_from_rgb(c_knob), LV_PART_KNOB); lv_obj_set_style_bg_opa(g_vol_arc, LV_OPA_COVER, LV_PART_KNOB);
+            lv_obj_set_style_pad_all(g_vol_arc, 4, LV_PART_KNOB);
+            lv_obj_remove_flag(g_vol_arc, LV_OBJ_FLAG_CLICKABLE); lv_obj_add_flag(g_vol_panel, LV_OBJ_FLAG_CLICKABLE);   /* the whole dial takes the touch (vol_panel_cb) */
+            lv_obj_add_event_cb(g_vol_panel, vol_panel_cb, LV_EVENT_ALL, NULL);
+        }
         ui_on(g_vol_arc, vol_arc_cb, LV_EVENT_VALUE_CHANGED, NULL, "ui.vol_arc.value", UI_CORE);
         lv_obj_add_event_cb(g_vol_arc, vol_arc_cb, LV_EVENT_RELEASED, NULL);
         lv_obj_add_event_cb(g_vol_arc, vol_arc_cb, LV_EVENT_PRESS_LOST, NULL);
@@ -3600,11 +3664,13 @@ void ui_show_volume(int vol)
         lv_label_set_text(spk, LV_SYMBOL_VOLUME_MAX);
         lv_obj_align(spk, LV_ALIGN_CENTER, 0, -22);
         lv_obj_set_style_text_color(spk, TC(TEXT_SECONDARY), LV_PART_MAIN);
+        if(u2dev_enabled()) lv_obj_add_flag(spk, LV_OBJ_FLAG_HIDDEN);
 
         g_vol_num = lv_label_create(g_vol_panel);
         lv_obj_align(g_vol_num, LV_ALIGN_CENTER, 0, 10);
-        lv_obj_set_style_text_font(g_vol_num, TF(UI_28), LV_PART_MAIN);
-        lv_obj_set_style_text_color(g_vol_num, TC(TEXT_PRIMARY), LV_PART_MAIN);
+        lv_obj_set_style_text_font(g_vol_num, u2dev_enabled() ? TF(UI_40) : TF(UI_28), LV_PART_MAIN);
+        lv_obj_set_style_text_color(g_vol_num, u2dev_enabled() ? vol_num_col() : TC(TEXT_PRIMARY), LV_PART_MAIN);
+        if(u2dev_enabled()) lv_obj_align(g_vol_num, LV_ALIGN_CENTER, 0, 0);
 
         g_vol_target = lv_label_create(g_vol_panel);
         lv_obj_set_width(g_vol_target, 150); lv_label_set_long_mode(g_vol_target, LV_LABEL_LONG_DOT);
@@ -3626,10 +3692,11 @@ void ui_show_volume(int vol)
         lv_arc_set_value(g_vol_arc, vol);
         g_vol_suppress = 0;
         char b[12];
-        if(remote){ if(receiver < 0) snprintf(b, sizeof b, "--"); else snprintf(b, sizeof b, "%d%%", receiver); }
-        else snprintf(b, sizeof b, "%d/%d", vol, VOL_MAX);
+        vol_fmt(b, sizeof b, vol, remote, receiver);
+        if(u2dev_enabled()) lv_obj_set_style_text_font(g_vol_num, u2_font_px(40, 700), LV_PART_MAIN);   /* the theme's letters, set each time: the dial outlives a theme change */
         lv_label_set_text(g_vol_num, b);
     }
+    lv_anim_delete(g_vol_panel, vol_opa_exec); lv_obj_set_style_opa(g_vol_panel, LV_OPA_COVER, 0);   /* shown again mid-fade: back to full at once */
     lv_obj_remove_flag(g_vol_panel, LV_OBJ_FLAG_HIDDEN);
     lv_label_set_text(g_vol_target, remote ? (receiver < 0 ? tr("Volume unavailable") : ui_cast_device()) : "");
     lv_obj_move_foreground(g_vol_panel);
