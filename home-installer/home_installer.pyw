@@ -146,33 +146,53 @@ class _Pin(urllib.request.HTTPRedirectHandler):
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 def download_file(url, dest, size, sha, hosts, progress, cancel, need):
-    """Download url to dest. Only https from the pinned hosts; the size is checked while receiving and the SHA-256 at the end;
+    """Download url to dest. Only https from the pinned hosts. A stalled or dropped connection resumes from where it stopped
+    (the .part file is kept between tries and between presses of Download); the size is checked while receiving and the SHA-256 at the end;
     the file appears under its real name only when it is exactly the expected one."""
     folder = os.path.dirname(dest); part = dest + ".part"
     try:
         os.makedirs(folder, exist_ok=True)
-        if shutil.disk_usage(folder).free < need: raise FwError("not enough free disk space (about %d MB needed)" % (need >> 20))
+        have0 = os.path.getsize(part) if os.path.exists(part) else 0
+        if have0 > size: os.remove(part); have0 = 0
+        if shutil.disk_usage(folder).free < need - have0: raise FwError("not enough free disk space (about %d MB needed)" % (need >> 20))
         op = urllib.request.build_opener(_Pin(hosts), urllib.request.HTTPSHandler(context=ssl.create_default_context()))
-        h = hashlib.sha256(); got = 0
-        with op.open(urllib.request.Request(url, headers={"User-Agent": "ProjectHOME-installer"}), timeout=30) as r, open(part, "wb") as f:
-            cl = r.headers.get("Content-Length")
-            if cl and int(cl) != size: raise FwError("the file is not the expected size")
-            while True:
-                if cancel.is_set(): raise FwError("cancelled")
-                b = r.read(1 << 18)
-                if not b: break
-                got += len(b)
-                if got > size: raise FwError("the download is larger than expected")
-                h.update(b); f.write(b); progress(got)
-            f.flush(); os.fsync(f.fileno())
-        if got != size: raise FwError("the download was cut short (%d of %d bytes)" % (got, size))
-        if h.hexdigest() != sha: raise FwError("the file failed verification, so it was not kept")
+        tries = 0
+        while True:
+            have = os.path.getsize(part) if os.path.exists(part) else 0
+            if have == size: break
+            hdr = {"User-Agent": "ProjectHOME-installer"}
+            if have: hdr["Range"] = "bytes=%d-" % have
+            try:
+                with op.open(urllib.request.Request(url, headers=hdr), timeout=30) as r:
+                    if have and getattr(r, "status", 200) != 206: have = 0           # the server ignored the range: start over
+                    cl = r.headers.get("Content-Length")
+                    if cl and int(cl) != size - have: raise FwError("the file is not the expected size")
+                    got = have
+                    with open(part, "ab" if have else "wb") as f:
+                        while True:
+                            if cancel.is_set(): raise FwError("cancelled")
+                            b = r.read(1 << 18)
+                            if not b: break
+                            got += len(b)
+                            if got > size: raise FwError("the download is larger than expected")
+                            f.write(b); progress(got)
+                        f.flush(); os.fsync(f.fileno())
+                if got != size: raise OSError("the connection ended early (%d of %d bytes)" % (got, size))
+            except FwError: raise
+            except Exception as e:
+                tries += 1
+                if tries > 12: raise FwError("could not download (%s)" % (getattr(e, "reason", None) or e))
+                time.sleep(2)               # then resume from the bytes already on disk
+        h = hashlib.sha256()
+        with open(part, "rb") as f:
+            for b in iter(lambda: f.read(1 << 20), b""): h.update(b)
+        if h.hexdigest() != sha:
+            try: os.remove(part)
+            except OSError: pass
+            raise FwError("the file failed verification, so it was not kept")
         os.replace(part, dest)
     except FwError: raise
     except Exception as e: raise FwError("could not download (%s)" % (getattr(e, "reason", None) or e))
-    finally:
-        try: os.remove(part)
-        except OSError: pass
 
 def download_fw(dest, progress, cancel):
     """FiiO's official V2.57 zip, from FiiO's own host."""
