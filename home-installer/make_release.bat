@@ -14,10 +14,10 @@ xcopy ..\payload "%OUT%\payload\" /e /i /q >nul || goto :fail
 powershell -NoProfile -Command "Compress-Archive -Path '%OUT%' -DestinationPath '..\release\project-HOME-installer.zip' -Force" || goto :fail
 echo.
 echo Done: %~dp0..\release\project-HOME-installer.zip
-pause
+if not defined NOPAUSE pause
 exit /b 0
 :fail
 echo.
 echo FAILED. Read the message above.
-pause
+if not defined NOPAUSE pause
 exit /b 1
