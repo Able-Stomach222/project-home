@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Install project HOME</title>
+<meta name="description" content="How to install project HOME on a FiiO Snowsky Disc. Unofficial, flash at your own risk.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Doto:wght@900&display=swap">
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;background:#fff;color:#000;font-family:Arial,Helvetica,sans-serif}
+a{color:#000}
+.bar{background:#000;color:#f9762b;font-family:'Doto',monospace;font-weight:900;letter-spacing:1px;display:flex;justify-content:space-between;align-items:center;padding:14px 24px;font-size:18px}
+.bar a{color:#fff;text-decoration:none;background:#000;border:2px solid #fff;padding:4px 12px;font-size:14px}
+.bar a:hover{background:#f9762b;color:#000;border-color:#f9762b}
+.fade{height:28px;background:linear-gradient(#000,rgba(0,0,0,0))}
+main{max-width:760px;margin:-8px auto 0;padding:0 24px 64px}
+h1{font-family:'Doto',monospace;font-weight:900;font-size:clamp(34px,7vw,56px);line-height:1.05;margin:8px 0 18px;letter-spacing:1px}
+.warn{background:#f9762b;padding:14px 18px;font-weight:700;line-height:1.4;margin:0 0 28px}
+.dl{display:block;background:#f9762b;text-align:center;font-family:'Doto',monospace;font-weight:900;font-size:28px;letter-spacing:2px;text-decoration:none;padding:22px 12px;margin:0 0 10px}
+.dl:hover{background:#000;color:#f9762b}
+.note{font-size:14px;line-height:1.45;margin:0 0 36px}
+ol{list-style:none;counter-reset:s;padding:0;margin:0}
+li{counter-increment:s;position:relative;padding:0 0 22px 64px;line-height:1.5}
+li::before{content:counter(s);position:absolute;left:0;top:0;width:44px;height:44px;background:#000;color:#f9762b;font-family:'Doto',monospace;font-weight:900;font-size:26px;text-align:center;line-height:44px}
+li b{display:block;font-size:18px;margin-bottom:2px}
+.foot{margin-top:28px;border-top:2px solid #000;padding-top:14px;font-family:'Doto',monospace;font-weight:900;font-size:11px;letter-spacing:.5px;line-height:1.6}
+</style>
+</head>
+<body>
+<div class="bar"><span>// BETA BUILD //</span><a href="./">BACK</a></div>
+<div class="fade"></div>
+<main>
+<h1>Install project HOME</h1>
+<p class="warn">Unofficial. Not made by FiiO or Snowsky. Flashing can fail, so flash at your own risk. Only firmware V2.57 is tested.</p>
+
+<a class="dl" id="dl" href="https://github.com/Able-Stomach222/project-home/releases/latest/download/project-HOME-installer.zip">DOWNLOAD</a>
+<p class="note" id="dlnote">Windows only. The download starts on its own; if it does not, press the button.</p>
+
+<ol>
+<li><b>Unzip it</b>Extract the whole zip into a new folder. Keep <code>home_installer.exe</code>, <code>assets</code> and <code>payload</code> together.</li>
+<li><b>Add the diskOS tool</b>The installer uses <code>diskos-installer-cli.exe</code> from <a href="https://github.com/b0hemia/diskOS" target="_blank" rel="noopener">diskOS by b0hemia</a>. Put it next to <code>home_installer.exe</code>, or in your Downloads folder.</li>
+<li><b>Get the Disc ready</b>Power the Disc off. Hold <b style="display:inline;font-size:inherit">Volume Down</b>, and connect a USB data cable directly to the PC. The Disc screen stays black.</li>
+<li><b>Run the installer</b>Open <code>home_installer.exe</code> and start the install. It downloads the official FiiO V2.57 firmware if it is missing and checks the file before it writes anything.</li>
+<li><b>Wait</b>Do not unplug the Disc or let the PC sleep until the installer says it is done.</li>
+</ol>
+
+<p class="note" style="margin-top:12px"><b>If something goes wrong:</b> stop and read <a href="https://github.com/Able-Stomach222/project-home/blob/main/RECOVERY.txt" target="_blank" rel="noopener">RECOVERY.txt</a> first. If an error appears after writing started, leave the Disc powered and connected for 25 minutes before you do anything else.</p>
+
+<div class="foot">
+<div>Built on diskOS by b0hemia.</div>
+<div>UI: GPL-3.0-or-later. Installer: MIT. Source and notices: <a href="https://github.com/Able-Stomach222/project-home" target="_blank" rel="noopener">github.com/Able-Stomach222/project-home</a></div>
+</div>
+</main>
+<script>
+// Flip READY to true once project-HOME-installer.zip is attached to a GitHub release.
+var READY=false;
+if(READY){setTimeout(function(){location.href=document.getElementById('dl').href},900)}
+else{document.getElementById('dlnote').textContent='The first installer is not published yet. Join the Discord to hear when it is.';
+ document.getElementById('dl').removeAttribute('href');document.getElementById('dl').style.opacity='.5';document.getElementById('dl').style.pointerEvents='none'}
+</script>
+</body>
+</html>

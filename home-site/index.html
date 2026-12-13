@@ -3,14 +3,17 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<!-- DOWNLOAD and JOIN THE BETA point at the repo until a release exists; then change them to https://github.com/Able-Stomach222/project-home/releases/latest -->
 <title>project HOME - a custom UI for the FiiO Snowsky Disc</title>
 <meta name="description" content="project HOME is a free, open-source custom UI for the FiiO Snowsky Disc, built on diskOS by b0hemia. Unofficial.">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Doto:wght@900&display=swap">
 <style>
 html,body{margin:0;background:#fff}
+body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+img,svg{-webkit-user-drag:none;user-drag:none;pointer-events:none}
+.foot{-webkit-user-select:text;user-select:text}
+.stage a img{pointer-events:none}
 a{color:#000;text-decoration:none}
-.stage{position:absolute;overflow:hidden;font-family:Arial,Helvetica,sans-serif;color:#000;transform-origin:0 0}
+.stage{position:absolute;font-family:Arial,Helvetica,sans-serif;color:#000;transform-origin:0 0}
 .stage>*,.stage a>span{position:absolute}
 #wide{width:960px;height:720px}
 #narrow{width:390px;height:844px;display:none}
@@ -28,15 +31,16 @@ a.big img{display:inline-block;vertical-align:middle}
 <body>
 <div class="holder" id="h"><div id="xl" class="ext"></div><div id="xr" class="ext"></div><div class="stage" id="wide">
 <svg width="960" height="720" viewBox="0 0 960 720" aria-hidden="true" style="left:0;top:0" id="tw"></svg>
+<div id="fd" aria-hidden="true" style="left:495px;top:51.3px;width:465px;height:28.1px;background:linear-gradient(to bottom,rgba(0,0,0,1.000) 0.0%,rgba(0,0,0,0.710) 15.1%,rgba(0,0,0,0.624) 24.5%,rgba(0,0,0,0.439) 43.4%,rgba(0,0,0,0.259) 62.3%,rgba(0,0,0,0.078) 81.1%,rgba(0,0,0,0.000) 100.0%);pointer-events:none"></div>
 <img src="img/disc.png" alt="The project HOME menu on the Snowsky Disc" style="left:618px;top:250px;width:330px;height:449px">
 <svg width="330" height="330" aria-hidden="true" style="left:0;top:395px"><defs><pattern id="dp" width="14" height="14" patternUnits="userSpaceOnUse"><circle cx="7" cy="7" r="1.2" fill="#000"/></pattern></defs><rect width="330" height="330" fill="url(#dp)"/></svg>
 <img src="img/title-wide.png" alt="project HOME UI Overhaul" style="left:0;top:0;width:960px;height:253px">
-<a class="tab" href="https://github.com/Able-Stomach222/project-home" style="left:480px;width:183px"><b>JOIN THE BETA</b></a>
+<a class="tab" href="install.html" style="left:480px;width:183px"><b>JOIN THE BETA</b></a>
 <a class="tab" href="#features" style="left:678px;width:134px">FEATURES</a>
 <a class="tab" href="https://discord.gg/yYzhNt2ShC" target="_blank" rel="noopener" style="left:827px;width:134px">DISCORD</a>
 <div style="left:663px;top:38px;width:15px;height:15px;background:#fff"></div>
 <div style="left:812px;top:38px;width:15px;height:15px;background:#fff"></div>
-<a class="big" href="https://github.com/Able-Stomach222/project-home" style="top:485px;left:106px;width:273px;height:70px;line-height:70px;font-size:28px">DOWNLOAD</a>
+<a class="big" href="install.html" style="top:485px;left:106px;width:273px;height:70px;line-height:70px;font-size:28px">DOWNLOAD</a>
 <a class="big" href="https://discord.gg/yYzhNt2ShC" target="_blank" rel="noopener" style="top:567px;left:106px;width:273px;height:70px;line-height:70px;font-size:28px"><img src="img/discord.png" alt="" style="width:41px;height:31px;margin:-4px 14px 0 0">DISCORD</a>
 <div style="left:93px;top:555px;width:13px;height:13px;background:#000"></div>
 <div style="left:93px;top:637px;width:13px;height:13px;background:#000"></div>
@@ -50,7 +54,7 @@ a.big img{display:inline-block;vertical-align:middle}
 <img src="img/disc.png" alt="The project HOME menu on the Snowsky Disc" style="left:176px;top:392px;width:196px;height:267px">
 <img src="img/title-narrow.png" alt="project HOME UI Overhaul" style="left:0;top:0;width:390px;height:166px">
 <a href="https://github.com/Able-Stomach222/project-home" aria-label="Source" style="left:338px;top:3px;width:44px;height:27px;background:#fff"><span style="left:11px;top:6px;width:22px;height:3px;background:#000"></span><span style="left:11px;top:12px;width:22px;height:3px;background:#000"></span><span style="left:11px;top:18px;width:22px;height:3px;background:#000"></span></a>
-<a class="big" href="https://github.com/Able-Stomach222/project-home" style="top:688px;left:24px;width:342px;height:58px;line-height:58px;font-size:24px">DOWNLOAD</a>
+<a class="big" href="install.html" style="top:688px;left:24px;width:342px;height:58px;line-height:58px;font-size:24px">DOWNLOAD</a>
 <a class="big" href="https://discord.gg/yYzhNt2ShC" target="_blank" rel="noopener" style="top:758px;left:24px;width:342px;height:58px;line-height:58px;font-size:24px"><img src="img/discord.png" alt="" style="width:30px;height:23px;margin:-3px 12px 0 0">DISCORD</a>
 </div></div>
 <script>
@@ -66,8 +70,9 @@ function fit(){var w=window.innerWidth,hh=window.innerHeight,narrow=w<720,s=docu
  k=sw/bw;s.style.transform='scale('+k+')';s.style.left=off+'px';s.style.top='0';
  h.style.height=(bh*k)+'px';
  var l=document.getElementById('xl'),r=document.getElementById('xr'),show=(!narrow&&off>0)?'block':'none';
- l.style.display=r.style.display=show;l.style.left='0';l.style.width=off+'px';r.style.left=(off+sw)+'px';r.style.width=(w-off-sw)+'px';
- l.style.height=r.style.height=(253*k)+'px'}
+ l.style.display=r.style.display=show;l.style.left='0';l.style.width=(off+2)+'px';r.style.left=(off+sw-2)+'px';r.style.width=(w-off-sw+2)+'px';
+ l.style.height=(253*k)+'px';r.style.height=(98*253/478*k)+'px';
+ var f=document.getElementById('fd');f.style.width=Math.max(465,(w-off)/k-495+2)+'px'}
 window.addEventListener('resize',fit);fit();
 </script>
 </body>
