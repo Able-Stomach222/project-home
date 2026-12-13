@@ -5,7 +5,7 @@ A free custom interface for the **FiiO Snowsky Disc** (1.8" round screen), built
 screens, themes and fonts. The installer, flashing tools and most of the repository come from diskOS and keep their
 original licences and credits.
 
-> **Status: v0.1.0, a test build.** Expect rough edges. Flashing a Disc can fail and needs a computer, a USB data cable,
+> **Status: v0.1.0-beta, a test build.** Expect rough edges. Flashing a Disc can fail and needs a computer, a USB data cable,
 > and the official FiiO V2.57 firmware zip. Read [RECOVERY.txt](RECOVERY.txt) before you flash.
 
 Not affiliated with or endorsed by FiiO or Snowsky.
@@ -23,7 +23,7 @@ Not affiliated with or endorsed by FiiO or Snowsky.
 ## Source code
 
 Every released `mq_ui` is built from the source in this repository at the git tag named after the release.
-[SOURCE_OFFER.md](SOURCE_OFFER.md) says how to rebuild it and check the hash. The first release is tag `v0.1.0`.
+[SOURCE_OFFER.md](SOURCE_OFFER.md) says how to rebuild it and check the hash. The first release is tag `v0.1.0-beta`.
 
 ## Updates
 

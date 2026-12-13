@@ -10,7 +10,7 @@ corresponding source, to change it, and to install your changed version on your 
 ## Where the source is
 
 The complete corresponding source of every `mq_ui` we publish is in this repository, **https://github.com/Able-Stomach222/project-home**, in the `ui/` folder, at the
-git tag named after the release (the release notes give the tag and the build's md5). The current test release is tagged **`v0.1.0`**: https://github.com/Able-Stomach222/project-home/tree/v0.1.0. A release page that offers
+git tag named after the release (the release notes give the tag and the build's md5). The current test release is tagged **`v0.1.0-beta`**: https://github.com/Able-Stomach222/project-home/tree/v0.1.0-beta. A release page that offers
 the binary offers the matching source there too, next to it (GPL-3.0 section 6(d)). It includes:
 
 - all project code (`ui/*.c`, `ui/*.h`, `ui/Makefile`, `ui/i18n/`), the theme tools (`tools/theme/`), the icon generator
