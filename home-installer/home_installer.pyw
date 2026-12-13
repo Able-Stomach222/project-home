@@ -794,7 +794,7 @@ class App(tk.Tk):
         rows = getattr(self, "g_rows", None)
         if not rows: return
         if self.state == "flashing": cur = 5
-        elif self.state == "done": cur = 6
+        elif self.state == "done": cur = 6 if up else 7      # flash finished: "unplug the Disc", then once it is unplugged: "power on"
         elif self.state == "failed": cur = None
         elif up: cur = 4          # connected: the step to do now is "Click FLASH"
         else: cur = 1
