@@ -872,25 +872,26 @@ class App(tk.Tk):
         elif v["build"]: t1, c1 = "HASH: %s    Project build verified" % h8, BLACK
         else: t1, c1 = "HASH: %s    BUILD NOT VERIFIED" % h8, "#c0392b"
         if self.dl_active and not self.fw.get(): t2, c2 = "Firmware: downloading from FiiO...", BLACK
-        elif not self.fw.get(): t2, c2 = "Firmware: not found, press Download", BLACK
+        elif not self.fw.get(): t2, c2 = "Firmware: not found, FLASH will download it", BLACK
         elif fwv is None: t2, c2 = "Firmware: checking...", BLACK
         elif fwv == "ok": t2, c2 = "FiiO %s verified" % v["fwname"], BLACK
         elif fwv == "unknown": t2, c2 = "NOT AN OFFICIAL FIIO FIRMWARE ZIP", "#c0392b"
         else: t2, c2 = "Firmware: file not found", "#c0392b"
         self.c.itemconfig(self.info, text=t1, fill=c1); self.c.itemconfig(self.info2, text=t2, fill=c2)
         if not cli_ok and not self.dl_active:               # the installer CLI is a download too
-            t2, c2 = ("Installer CLI: not found, press Download", BLACK) if fwv == "ok" else ("Firmware and installer CLI: not found, press Download", BLACK)
+            t2, c2 = ("Installer CLI: not found, FLASH will download it", BLACK) if fwv == "ok" else ("Firmware and installer CLI: not found, FLASH will download them", BLACK)
             self.c.itemconfig(self.info2, text=t2, fill=c2)
         found = fwv == "ok" and cli_ok and not self.dl_active          # verified firmware AND the CLI in hand: Download goes grey, anything missing: orange
         self.gb.config(bg=GREY if found else ORANGE, activebackground=GREY if found else "#ff8c4a", cursor="arrow" if found else "hand2")
         have = bool(v["build"]); fw_ok = fwv == "ok" and os.path.exists(self.fw.get())
         self.set_status(up, fwv == "ok")
-        ready = have and fw_ok and cli_ok and up and not self.flashing
+        ready = have and up and fwv != "unknown" and not self.flashing and not getattr(self, "preparing", False) and not self.dl_active   # one button: FLASH fetches whatever is missing first
         # why is FLASH grey?  say so, next to the button
         if self.flashing: why = "Flashing - do not unplug the Disc"
+        elif getattr(self, "preparing", False): why = "Getting ready - keep the Disc connected"
+        elif self.dl_active: why = "Downloading - wait for it to finish"
         elif ready: why = ""
         elif not up: why = "Waiting for the Disc in flash mode"
-        elif not cli_ok or not self.fw.get() or not os.path.exists(self.fw.get()): why = "Select the installer and firmware first"
         elif fwv == "unknown": why = "Select the official FiiO V2.57 firmware zip"
         elif v["build"] is None or fwv is None: why = "Checking files..."
         elif not have: why = "Project build could not be verified"
@@ -935,7 +936,7 @@ class App(tk.Tk):
 
     def flash(self):
         if not getattr(self, "ready", False): return
-        self.confirm_flash(self.start_flash)
+        self.confirm_flash(self.begin_flash)
 
     def client_rect(self):
         """Screen position + size of this window's client area, from Win32 when possible (immune to DPI / multi-monitor quirks)."""
@@ -985,7 +986,7 @@ class App(tk.Tk):
                 else: out.append(line); line = wd
             if line: out.append(line)
             return out
-        body = ["Warning: flashing will erase the current firmware.", "Disconnecting during the flash can cause damage."]
+        body = ["Warning: flashing will erase the current firmware.", "Disconnecting during the flash can cause damage.", "Anything missing is downloaded first. Windows may ask for approval to set up the USB driver."]
         rows = [("Flash your Disc?", f_t)]
         for para in body: rows += [(ln, f_b) for ln in wrap(para, f_b, maxw)]
         gap = S(8); pad = S(10)
@@ -1053,6 +1054,56 @@ class App(tk.Tk):
         c.tag_raise("modal")
         self.bind("<Escape>", lambda e: close(False))
         self._modal_yes = on_yes
+
+    def begin_flash(self):
+        """The one FLASH button: fetch whatever is missing (installer CLI, official firmware), set up the Disc's USB driver, then flash."""
+        if getattr(self, "preparing", False) or self.flashing: return
+        self.preparing = True; self.dl_auto = False; self.dl_cancel.clear(); self.refresh()
+        self.say("Getting ready: checking what is missing...\n")
+        threading.Thread(target=self.prep_work, daemon=True).start()
+
+    def prep_work(self):
+        try:
+            exe = self.cli.get()
+            if not exe or not os.path.exists(exe):
+                hit = find_cli()
+                if hit: exe = hit; self.after(0, self.say, "Installer CLI: found, using it.\n")
+                else:
+                    last = [-5]
+                    def prog(n):
+                        pct = n * 100 // CLI_SIZE
+                        if pct >= last[0] + 5: last[0] = pct; self.after(0, self.say, "Installer CLI: downloading diskOS %s from b0hemia's GitHub (about 300 MB)... %d%%\n" % (CLI_VER, pct))
+                    exe = download_cli(prog, self.dl_cancel, lambda: self.after(0, self.say, "Installer CLI: checked, unpacking...\n"))
+                    self.after(0, self.say, "Installer CLI: ready (diskOS %s, MIT licence).\n" % CLI_VER)
+            fwp = self.fw.get()
+            if not (fwp and os.path.exists(fwp) and fw_check(fwp)):
+                hit = find_fw()
+                if hit and fw_check(hit): fwp = hit; self.after(0, self.say, "Firmware: found a verified copy, using it.\n")
+                else:
+                    last = [-5]
+                    def prog2(n):
+                        pct = n * 100 // FW_SIZE
+                        if pct >= last[0] + 5: last[0] = pct; self.after(0, self.say, "Firmware: downloading from FiiO (about 101 MB)... %d%%\n" % pct)
+                    download_fw(FW_GUESS, prog2, self.dl_cancel); fwp = FW_GUESS
+                    self.after(0, self.say, "Firmware: downloaded and verified (official FiiO V2.57).\n")
+            self.after(0, self.say, "USB driver: checking (Windows may ask for administrator approval)...\n")
+            pr = subprocess.Popen([exe, "setup-driver"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                  creationflags=NOWIN, text=True, errors="replace", bufsize=1)
+            try: pr.stdin.write("y\n"); pr.stdin.flush()
+            except OSError: pass
+            for line in pr.stdout: self.after(0, self.say, line)
+            if pr.wait() != 0: raise FwError("the USB driver is not ready")
+            self.after(0, self.prep_done, exe, fwp)
+        except FwError as e: self.after(0, self.prep_fail, str(e))
+        except Exception as e: self.after(0, self.prep_fail, str(e))
+
+    def prep_done(self, exe, fwp):
+        self.cli.set(exe); self.fw.set(fwp); self.preparing = False
+        self.say("Everything is ready. Starting the flash.\n"); self.start_flash()
+
+    def prep_fail(self, msg):
+        self.preparing = False; self.refresh()
+        self.say("Could not get ready: %s. Nothing was flashed. Press FLASH to try again (downloads resume).\n" % msg)
 
     def start_flash(self):
         cli, fw = self.cli.get(), self.fw.get()
