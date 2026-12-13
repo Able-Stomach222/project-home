@@ -9,11 +9,11 @@
 <style>
 html,body{margin:0;background:#fff}
 a{color:#000;text-decoration:none}
-.stage{position:relative;overflow:hidden;background:#fff;font-family:Arial,Helvetica,sans-serif;color:#000;transform-origin:0 0}
+.stage{position:absolute;overflow:hidden;background:#fff;font-family:Arial,Helvetica,sans-serif;color:#000;transform-origin:0 0}
 .stage>*,.stage a>span{position:absolute}
 #wide{width:960px;height:720px}
 #narrow{width:390px;height:844px;display:none}
-.holder{overflow:hidden}body{overflow-x:hidden}
+.holder{position:relative;overflow:hidden;width:100%}body{overflow-x:hidden}.ext{position:absolute;top:0;display:none;background-size:100% 100%}#xl{left:0;background-image:url(img/edge-left.png)}#xr{right:0;background-image:url(img/edge-right.png)}
 a.tab{background:#fff;text-align:center;height:26px;line-height:26px;top:12px;font-family:'Trebuchet MS',Arial,sans-serif;font-size:17px;font-weight:700;letter-spacing:.5px}
 a.tab:hover{background:#f9762b}
 a.big{background:#f9762b;text-align:center;font-family:'Doto',monospace;font-weight:900;letter-spacing:2px;color:#000}
@@ -24,7 +24,7 @@ a.big img{display:inline-block;vertical-align:middle}
 </style>
 </head>
 <body>
-<div class="holder" id="h"><div class="stage" id="wide">
+<div class="holder" id="h"><div id="xl" class="ext"></div><div id="xr" class="ext"></div><div class="stage" id="wide">
 <svg width="960" height="720" viewBox="0 0 960 720" aria-hidden="true" style="left:0;top:0" id="tw"></svg>
 <img src="img/disc.png" alt="The project HOME menu on the Snowsky Disc" style="left:618px;top:250px;width:330px;height:449px">
 <svg width="330" height="330" aria-hidden="true" style="left:0;top:395px"><defs><pattern id="dp" width="14" height="14" patternUnits="userSpaceOnUse"><circle cx="7" cy="7" r="1.2" fill="#000"/></pattern></defs><rect width="330" height="330" fill="url(#dp)"/></svg>
@@ -58,10 +58,12 @@ function add(svg,x,y,s,sc,cc){var r=document.createElementNS(NS,'rect');r.setAtt
 CELLS.forEach(function(t){var i=t[0],j=t[1],v=t[2];
  add(document.getElementById('tw'),Math.round(26.4+40.6*i),Math.round(21+40.6*j),41,COL[v[0]],COL[v[1]]);
  if(i>=11&&j>=1&&j<=11)add(document.getElementById('tn'),390-12*26-8+26*(i-11),176+26*(j-1),26,COL[v[0]],COL[v[1]])});
-function fit(){var w=window.innerWidth,hh=window.innerHeight,narrow=w<720,s=document.getElementById(narrow?'narrow':'wide');
+function fit(){var w=window.innerWidth,hh=window.innerHeight,narrow=w<720,s=document.getElementById(narrow?'narrow':'wide'),h=document.getElementById('h');
  document.getElementById('wide').style.display=narrow?'none':'block';document.getElementById('narrow').style.display=narrow?'block':'none';
- var bw=narrow?390:960,bh=narrow?844:720,k=narrow?w/bw:Math.min(w/bw,hh/bh);s.style.transform='scale('+k+')';
- var h=document.getElementById('h');h.style.width=(bw*k)+'px';h.style.height=(bh*k)+'px';h.style.margin='0 auto'}
+ var bw=narrow?390:960,bh=narrow?844:720,k=narrow?w/bw:Math.min(w/bw,hh/bh),off=(w-bw*k)/2;
+ s.style.transform='scale('+k+')';s.style.left=off+'px';s.style.top='0';
+ h.style.height=(bh*k)+'px';
+ ['xl','xr'].forEach(function(id){var e=document.getElementById(id);e.style.display=(narrow||off<1)?'none':'block';e.style.width=(off+1)+'px';e.style.height=(253*k)+'px'})}
 window.addEventListener('resize',fit);fit();
 </script>
 </body>
