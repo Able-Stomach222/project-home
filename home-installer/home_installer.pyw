@@ -1086,13 +1086,11 @@ class App(tk.Tk):
                         if pct >= last[0] + 5: last[0] = pct; self.after(0, self.say, "Firmware: downloading from FiiO (about 101 MB)... %d%%\n" % pct)
                     download_fw(FW_GUESS, prog2, self.dl_cancel); fwp = FW_GUESS
                     self.after(0, self.say, "Firmware: downloaded and verified (official FiiO V2.57).\n")
-            self.after(0, self.say, "USB driver: checking (Windows may ask for administrator approval)...\n")
-            pr = subprocess.Popen([exe, "setup-driver"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                                  creationflags=NOWIN, text=True, errors="replace", bufsize=1)
-            try: pr.stdin.write("y\n"); pr.stdin.flush()
-            except OSError: pass
-            for line in pr.stdout: self.after(0, self.say, line)
-            if pr.wait() != 0: raise FwError("the USB driver is not ready")
+            self.after(0, self.say, "USB driver: a black window opens. Type y, press Enter, then approve the Windows prompt (Yes).\n")
+            # visible console: the tool asks its question there and Windows can show its own approval prompt; nothing is piped
+            rc = subprocess.call([exe, "setup-driver"], creationflags=0x10, cwd=os.path.dirname(exe))
+            self.after(0, self.say, "USB driver setup finished (exit code %s).\n" % rc)
+            if rc != 0: raise FwError("the USB driver setup did not complete (answer y in the black window and approve Windows' prompt)")
             self.after(0, self.prep_done, exe, fwp)
         except FwError as e: self.after(0, self.prep_fail, str(e))
         except Exception as e: self.after(0, self.prep_fail, str(e))
