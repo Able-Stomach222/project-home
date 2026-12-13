@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # project HOME installer (test build). Thin wrapper around diskos-installer-cli.exe (b0hemia's diskOS installer):
 # flashes the project HOME mq_ui and bakes the project HOME public OTA root key.
-import os, sys, math, time, threading, subprocess, hashlib, ctypes, ssl, shutil, webbrowser
+import os, sys, math, time, threading, subprocess, hashlib, ctypes, ssl, shutil, webbrowser, zipfile
 import urllib.request, urllib.parse, tkinter as tk
 import tkinter.font as tkfont
 from tkinter import filedialog, messagebox
@@ -49,6 +49,15 @@ FW_URL = "https://fiio-firmware.fiio.net/DISC/" + FW_NAME
 FW_HOST, FW_SIZE = "fiio-firmware.fiio.net", 105680009
 FW_SHA256 = next(iter(FW_KNOWN))
 FW_PAGE = "https://forum.fiio.com/note/showNoteContent.do?id=202601311712087234434"      # FiiO's firmware page, for a manual download
+# The diskOS installer CLI, from b0hemia's own GitHub release (MIT licence in that release). It is downloaded on request, never bundled here.
+CLI_VER, CLI_NAME = "1.2.2", "diskos-installer-windows-x86_64.zip"
+CLI_URL = "https://github.com/b0hemia/diskOS/releases/download/v1.2.2/" + CLI_NAME
+CLI_HOSTS = ("github.com", "release-assets.githubusercontent.com", "objects.githubusercontent.com")
+CLI_SIZE = 311661066
+CLI_SHA256 = "6e74592d2676e8644fb7624e1bf2795f8fb5e9269a558b5a7ef79d41a10018cd"
+CLI_DIR = os.path.join(os.environ.get("LOCALAPPDATA", ""), "diskos-installer", "cli")
+CLI_EXE_REL = os.path.join("diskos-installer-windows-x86_64", "diskos-installer-cli.exe")
+CLI_PAGE = "https://github.com/b0hemia/diskOS/releases/tag/v1.2.2"      # for a manual download
 CREDIT = "Installer wraps diskos-installer-cli by b0hemia and installs diskOS with Project HOME UI."
 
 HOME_DIR = os.path.expanduser("~")
@@ -69,7 +78,8 @@ def redact_path(p):
 def find_cli():
     """Auto-search for the diskOS installer CLI."""
     home = os.path.expanduser("~")
-    cands = list(CLI_GUESS) + [os.path.join(home, "Downloads", "diskos-installer-windows-x86_64", "diskos-installer-cli.exe")]
+    cands = list(CLI_GUESS) + [os.path.join(home, "Downloads", "diskos-installer-windows-x86_64", "diskos-installer-cli.exe"),
+                                    os.path.join(CLI_DIR, CLI_EXE_REL)]
     return next((os.path.normpath(p) for p in cands if os.path.exists(p)), "")
 
 def find_fw():
@@ -127,41 +137,69 @@ def ui_ok():
 class FwError(Exception): pass
 
 class _Pin(urllib.request.HTTPRedirectHandler):
-    """A redirect may only stay on FiiO's own host over https."""
+    """A redirect may only stay on the allowed hosts, over https."""
+    def __init__(self, hosts): self.hosts = tuple(hosts)
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         u = urllib.parse.urlsplit(newurl)
-        if u.scheme != "https" or u.hostname != FW_HOST or u.port not in (None, 443) or u.username or u.password:
-            raise FwError("FiiO sent the download somewhere unexpected, so it was stopped")
+        if u.scheme != "https" or u.hostname not in self.hosts or u.port not in (None, 443) or u.username or u.password:
+            raise FwError("the download was sent somewhere unexpected, so it was stopped")
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
-def download_fw(dest, progress, cancel):
-    """Download FiiO's V2.57 zip to dest. Only https from FW_HOST; the size is checked while receiving and the SHA-256 at the end;
-    the file appears under its real name only when it is exactly the official one."""
+def download_file(url, dest, size, sha, hosts, progress, cancel, need):
+    """Download url to dest. Only https from the pinned hosts; the size is checked while receiving and the SHA-256 at the end;
+    the file appears under its real name only when it is exactly the expected one."""
     folder = os.path.dirname(dest); part = dest + ".part"
     try:
         os.makedirs(folder, exist_ok=True)
-        if shutil.disk_usage(folder).free < FW_SIZE * 2: raise FwError("not enough free disk space (about 250 MB needed)")
-        op = urllib.request.build_opener(_Pin(), urllib.request.HTTPSHandler(context=ssl.create_default_context()))
+        if shutil.disk_usage(folder).free < need: raise FwError("not enough free disk space (about %d MB needed)" % (need >> 20))
+        op = urllib.request.build_opener(_Pin(hosts), urllib.request.HTTPSHandler(context=ssl.create_default_context()))
         h = hashlib.sha256(); got = 0
-        with op.open(urllib.request.Request(FW_URL, headers={"User-Agent": "ProjectHOME-installer"}), timeout=30) as r, open(part, "wb") as f:
+        with op.open(urllib.request.Request(url, headers={"User-Agent": "ProjectHOME-installer"}), timeout=30) as r, open(part, "wb") as f:
             cl = r.headers.get("Content-Length")
-            if cl and int(cl) != FW_SIZE: raise FwError("FiiO's file is not the expected size")
+            if cl and int(cl) != size: raise FwError("the file is not the expected size")
             while True:
                 if cancel.is_set(): raise FwError("cancelled")
                 b = r.read(1 << 18)
                 if not b: break
                 got += len(b)
-                if got > FW_SIZE: raise FwError("the download is larger than expected")
+                if got > size: raise FwError("the download is larger than expected")
                 h.update(b); f.write(b); progress(got)
             f.flush(); os.fsync(f.fileno())
-        if got != FW_SIZE: raise FwError("the download was cut short (%d of %d bytes)" % (got, FW_SIZE))
-        if h.hexdigest() != FW_SHA256: raise FwError("the file failed verification, so it was not kept")
+        if got != size: raise FwError("the download was cut short (%d of %d bytes)" % (got, size))
+        if h.hexdigest() != sha: raise FwError("the file failed verification, so it was not kept")
         os.replace(part, dest)
     except FwError: raise
     except Exception as e: raise FwError("could not download (%s)" % (getattr(e, "reason", None) or e))
     finally:
         try: os.remove(part)
         except OSError: pass
+
+def download_fw(dest, progress, cancel):
+    """FiiO's official V2.57 zip, from FiiO's own host."""
+    download_file(FW_URL, dest, FW_SIZE, FW_SHA256, (FW_HOST,), progress, cancel, FW_SIZE * 2)
+
+def download_cli(progress, cancel, unpacking):
+    """b0hemia's diskOS installer zip, checked against the pinned hash, then unpacked into LOCALAPPDATA. Returns the CLI path."""
+    zp = os.path.join(CLI_DIR, CLI_NAME)
+    download_file(CLI_URL, zp, CLI_SIZE, CLI_SHA256, CLI_HOSTS, progress, cancel, CLI_SIZE * 3)
+    try:
+        unpacking()
+        base = os.path.realpath(CLI_DIR)
+        with zipfile.ZipFile(zp) as z:
+            infos = z.infolist()
+            if shutil.disk_usage(CLI_DIR).free < sum(i.file_size for i in infos) * 11 // 10: raise FwError("not enough free disk space to unpack it")
+            for i in infos:
+                t = os.path.realpath(os.path.join(base, i.filename))
+                if t != base and not t.startswith(base + os.sep): raise FwError("the zip holds an unsafe path, so it was not unpacked")
+            z.extractall(CLI_DIR)
+    except FwError: raise
+    except Exception as e: raise FwError("could not unpack (%s)" % e)
+    finally:
+        try: os.remove(zp)
+        except OSError: pass
+    exe = os.path.join(CLI_DIR, CLI_EXE_REL)
+    if not os.path.exists(exe): raise FwError("the unpacked folder has no diskos-installer-cli.exe")
+    return exe
 
 _fw_cache = {}
 def fw_check(p):
@@ -510,12 +548,14 @@ class App(tk.Tk):
         if self.dl_active:
             if not auto: self.dl_cancel.set()
             return
-        if self.vstate.get("fw") == "ok" and os.path.exists(self.fw.get()):
-            if not auto: self.say("Verified copy already found, no download\n")
+        fw_ok = self.vstate.get("fw") == "ok" and os.path.exists(self.fw.get())
+        if fw_ok and os.path.exists(self.cli.get()):
+            if not auto: self.say("Installer CLI and verified firmware already found, no download\n")
             return
         self.dl_auto = auto
         self.dl_active = True; self.dl_cancel.clear(); self.gb.config(text="Cancel"); self.refresh()
-        self.say("Firmware: %sdownloading from FiiO if no verified copy is found (about 101 MB).\n" % ("none found, " if auto else "looking, then "))
+        if auto: self.say("Firmware: none found, downloading from FiiO if no verified copy is found (about 101 MB).\n")
+        else: self.say("Looking for anything missing, then downloading it from the official sources (installer CLI about 300 MB, firmware about 101 MB).\n")
         threading.Thread(target=self.dl_work, daemon=True).start()
 
     def auto_fw(self):
@@ -529,6 +569,22 @@ class App(tk.Tk):
 
     def dl_work(self):
         try:
+            self.dl_stage = "cli"
+            if not os.path.exists(self.cli.get()) and not getattr(self, "dl_auto", False):
+                hit = find_cli()
+                if hit: exe, msg = hit, "Installer CLI: found, using it.\n"
+                else:
+                    last = [-5]
+                    def prog(n):
+                        pct = n * 100 // CLI_SIZE
+                        if pct >= last[0] + 5: last[0] = pct; self.after(0, self.say, "Installer CLI: downloading diskOS %s from b0hemia's GitHub... %d%%\n" % (CLI_VER, pct))
+                    exe = download_cli(prog, self.dl_cancel, lambda: self.after(0, self.say, "Installer CLI: checked, unpacking...\n"))
+                    msg = "Installer CLI: downloaded, checked and unpacked (diskOS %s, MIT licence).\n" % CLI_VER
+                self.after(0, self.cli_set, exe, msg)
+            elif not os.path.exists(self.cli.get()):
+                self.after(0, self.say, "Installer CLI: not found. Press Download to fetch it (about 300 MB), or use Browse.\n")
+            self.dl_stage = "fw"
+            if self.vstate.get("fw") == "ok" and os.path.exists(self.fw.get()): self.after(0, self.dl_done, self.fw.get(), ""); return
             hit = find_fw()                                   # the installer's own cache, or a SNOWSKY zip in Downloads
             if hit and fw_check(hit): self.after(0, self.dl_done, hit, "Firmware: found a verified copy, using it.\n"); return
             last = [-5]
@@ -540,15 +596,19 @@ class App(tk.Tk):
         except FwError as e: self.after(0, self.dl_fail, str(e))
         except Exception as e: self.after(0, self.dl_fail, str(e))
 
+    def cli_set(self, exe, msg):
+        self.cli.set(exe); self.say(msg); self.verify_async(); self.refresh()
+
     def dl_done(self, path, msg):
         self.dl_active = False; self.gb.config(text="Download")
         self.fw.set(path); self.say(msg); self.verify_async(); self.refresh()
 
     def dl_fail(self, msg):
         self.dl_active = False; self.gb.config(text="Download")
-        self.say("Firmware: %s. Press Download to try again, or Browse to the FiiO V2.57 zip.\n" % msg)
-        if msg != "cancelled" and not getattr(self, "dl_auto", False) and messagebox.askyesno("Firmware", "The download did not work (%s).\n\nOpen FiiO's firmware page so you can download V2.57 yourself, then use Browse?" % msg):
-            webbrowser.open(FW_PAGE)
+        cli = getattr(self, "dl_stage", "fw") == "cli"
+        self.say("%s: %s. Press Download to try again, or use Browse.\n" % ("Installer CLI" if cli else "Firmware", msg))
+        if msg != "cancelled" and not getattr(self, "dl_auto", False) and messagebox.askyesno("Installer CLI" if cli else "Firmware", "The download did not work (%s).\n\nOpen the %s page so you can download it yourself, then use Browse?" % (msg, "diskOS release" if cli else "FiiO firmware")):
+            webbrowser.open(CLI_PAGE if cli else FW_PAGE)
 
     def set_splash(self, t):
         """Typed splash text sits on a white highlight strip that grows and shrinks with it."""
