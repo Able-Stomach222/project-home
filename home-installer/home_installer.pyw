@@ -1068,11 +1068,34 @@ class App(tk.Tk):
         try:
             self.proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                          creationflags=NOWIN, text=True, errors="replace", bufsize=1)
-            for line in self.proc.stdout: self.after(0, self.say, line)
+            seen = []
+            for line in self.proc.stdout: seen.append(line); self.after(0, self.say, line)
             self.rc = self.proc.wait(); self.after(0, self.say, "\nDone, exit code %d\n" % self.rc)
+            self.need_driver = self.rc != 0 and any(("E114" in l or "WinUSB is not ready" in l) for l in seen)
         except Exception as e:
             self.rc = -1; self.after(0, self.say, "\nERROR: %s\n" % e)
         self.after(0, self.finish)
+
+    def offer_driver(self):
+        """E114: the Disc is there but Windows has no WinUSB driver bound to this USB port. Offer diskOS's own setup-driver (never flashes)."""
+        if not messagebox.askyesno("USB driver", "The Disc was found, but Windows has no USB driver set up for it on this USB port yet.\n\n"
+                "Set it up now? Windows will ask for administrator approval. This does not flash the Disc.\n\n"
+                "Keep the Disc connected in flash mode (screen black)."):
+            self.say("Driver setup skipped. Press FLASH again after the driver is set up.\n"); return
+        self.say("USB driver: running diskOS's driver setup (approve the Windows prompt)...\n")
+        threading.Thread(target=self.driver_work, daemon=True).start()
+
+    def driver_work(self):
+        try:
+            pr = subprocess.Popen([self.cli.get(), "setup-driver"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                  creationflags=NOWIN, text=True, errors="replace", bufsize=1)
+            try: pr.stdin.write("y\n"); pr.stdin.flush()               # the yes is the one given in the dialog above
+            except OSError: pass
+            for line in pr.stdout: self.after(0, self.say, line)
+            rc = pr.wait()
+            self.after(0, self.say, ("\nUSB driver is set up. Press FLASH again.\n" if rc == 0 else "\nDriver setup did not finish (exit code %d). Fix that, then press FLASH again.\n" % rc))
+        except Exception as e:
+            self.after(0, self.say, "\nDriver setup failed: %s\n" % e)
 
     def finish(self):
         self.flashing = False; self.typer.stop(); self.c.itemconfig("cable", fill=GREY)
@@ -1080,6 +1103,7 @@ class App(tk.Tk):
         self.c.itemconfig(self.splash_id, text="all done. unplug and restart your disc" if self.state == "done"
                           else "something went wrong. check the log")
         self.update_progress(); self.refresh()
+        if getattr(self, "need_driver", False): self.need_driver = False; self.after(300, self.offer_driver)
 
     def destroy(self):
         self.dl_cancel.set()
