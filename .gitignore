@@ -131,3 +131,9 @@ build/release/
 *.tmp
 .DS_Store
 tools/theme/u2t_check
+
+# installer release output
+/release/
+/home-installer/dist/
+/home-installer/build/
+/home-installer/*.spec
