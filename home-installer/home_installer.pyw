@@ -858,7 +858,10 @@ class App(tk.Tk):
         elif fwv == "unknown": t2, c2 = "NOT AN OFFICIAL FIIO FIRMWARE ZIP", "#c0392b"
         else: t2, c2 = "Firmware: file not found", "#c0392b"
         self.c.itemconfig(self.info, text=t1, fill=c1); self.c.itemconfig(self.info2, text=t2, fill=c2)
-        found = fwv == "ok" and not self.dl_active          # verified firmware in hand: Download goes grey
+        if not cli_ok and not self.dl_active:               # the installer CLI is a download too
+            t2, c2 = ("Installer CLI: not found, press Download", BLACK) if fwv == "ok" else ("Firmware and installer CLI: not found, press Download", BLACK)
+            self.c.itemconfig(self.info2, text=t2, fill=c2)
+        found = fwv == "ok" and cli_ok and not self.dl_active          # verified firmware AND the CLI in hand: Download goes grey, anything missing: orange
         self.gb.config(bg=GREY if found else ORANGE, activebackground=GREY if found else "#ff8c4a", cursor="arrow" if found else "hand2")
         have = bool(v["build"]); fw_ok = fwv == "ok" and os.path.exists(self.fw.get())
         self.set_status(up, fwv == "ok")
