@@ -1086,17 +1086,13 @@ class App(tk.Tk):
                         if pct >= last[0] + 5: last[0] = pct; self.after(0, self.say, "Firmware: downloading from FiiO (about 101 MB)... %d%%\n" % pct)
                     download_fw(FW_GUESS, prog2, self.dl_cancel); fwp = FW_GUESS
                     self.after(0, self.say, "Firmware: downloaded and verified (official FiiO V2.57).\n")
-            self.after(0, self.say, "USB driver: a black window opens. Type y, press Enter, then approve the Windows prompt (Yes).\n")
-            # visible console: the tool asks its question there and Windows can show its own approval prompt; nothing is piped
-            rc = subprocess.call([exe, "setup-driver"], creationflags=0x10, cwd=os.path.dirname(exe))
-            self.after(0, self.say, "USB driver setup finished (exit code %s).\n" % rc)
-            if rc != 0: raise FwError("the USB driver setup did not complete (answer y in the black window and approve Windows' prompt)")
             self.after(0, self.prep_done, exe, fwp)
         except FwError as e: self.after(0, self.prep_fail, str(e))
         except Exception as e: self.after(0, self.prep_fail, str(e))
 
     def prep_done(self, exe, fwp):
         self.cli.set(exe); self.fw.set(fwp); self.preparing = False
+        self.driver_tried = False
         self.say("Everything is ready. Starting the flash.\n"); self.start_flash()
 
     def prep_fail(self, msg):
@@ -1127,22 +1123,38 @@ class App(tk.Tk):
 
     def offer_driver(self):
         """E114: the Disc is there but Windows has no WinUSB driver bound to this USB port. Offer diskOS's own setup-driver (never flashes)."""
+        if getattr(self, "driver_tried", False):
+            self.say("The USB driver still is not ready. Press FLASH to try again, or see the guide on the project site.\n"); return
+        self.driver_tried = True
         if not messagebox.askyesno("USB driver", "The Disc was found, but Windows has no USB driver set up for it on this USB port yet.\n\n"
-                "Set it up now? Windows will ask for administrator approval. This does not flash the Disc.\n\n"
+                "Set it up now? A black window opens (type y, Enter) and Windows asks for administrator approval. This does not flash the Disc.\n\n"
                 "Keep the Disc connected in flash mode (screen black)."):
             self.say("Driver setup skipped. Press FLASH again after the driver is set up.\n"); return
         self.say("USB driver: running diskOS's driver setup (approve the Windows prompt)...\n")
         threading.Thread(target=self.driver_work, daemon=True).start()
 
+    def driver_setup(self, exe):
+        """diskOS's own setup-driver (never flashes). It asks its question in a console and then Windows asks for administrator
+        approval, so it runs in a visible console window with nothing piped: that works the same on every PC. Call from a worker thread."""
+        ev = threading.Event()
+        def ask():
+            try: messagebox.showinfo("USB driver", "Windows needs a one-time USB driver for the Disc.\n\n1. A black window opens: type  y  and press Enter.\n2. Windows asks for administrator approval: choose Yes.\n\nNothing is flashed in this step.", parent=self)
+            finally: ev.set()
+        self.after(0, ask); ev.wait()
+        self.after(0, self.say, "USB driver: answer y in the black window, then approve the Windows prompt...\n")
+        rc = subprocess.call([exe, "setup-driver"], creationflags=0x10, cwd=os.path.dirname(exe))   # CREATE_NEW_CONSOLE
+        self.after(0, self.say, "USB driver setup finished (exit code %s).\n" % rc)
+        try:   # what the tool sees now; doctor never changes anything
+            dr = subprocess.run([exe, "doctor"], capture_output=True, text=True, errors="replace", creationflags=NOWIN, timeout=60)
+            self.after(0, self.say, (dr.stdout or "") + (dr.stderr or ""))
+        except Exception: pass
+        return rc
+
     def driver_work(self):
         try:
-            pr = subprocess.Popen([self.cli.get(), "setup-driver"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                                  creationflags=NOWIN, text=True, errors="replace", bufsize=1)
-            try: pr.stdin.write("y\n"); pr.stdin.flush()               # the yes is the one given in the dialog above
-            except OSError: pass
-            for line in pr.stdout: self.after(0, self.say, line)
-            rc = pr.wait()
-            self.after(0, self.say, ("\nUSB driver is set up. Press FLASH again.\n" if rc == 0 else "\nDriver setup did not finish (exit code %d). Fix that, then press FLASH again.\n" % rc))
+            rc = self.driver_setup(self.cli.get())
+            if rc == 0: self.after(0, self.say, "\nUSB driver is set up. Flashing now.\n"); self.after(500, self.start_flash); return
+            self.after(0, self.say, ("" if rc == 0 else "\nDriver setup did not finish (exit code %d). If you closed the window or declined the Windows prompt, press FLASH to try again.\n" % rc))
         except Exception as e:
             self.after(0, self.say, "\nDriver setup failed: %s\n" % e)
 
