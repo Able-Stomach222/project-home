@@ -28,8 +28,22 @@ jobs:
           tags: diskos-ui-builder
           cache-from: type=gha
           cache-to: type=gha,mode=max
+      - name: Prepare the stock-library helper inputs
+        run: |
+          set -e
+          # The helper (diskos-audiodec) is a separate stock-firmware-linked program that is not rebuilt here: its
+          # source did not change, so the exact helper bytes carried by the shipped payload/mq_ui are reused.
+          objcopy -O binary --only-section=.diskos_audiodec payload/mq_ui ui/diskos-audiodec
+          test "$(head -c4 ui/diskos-audiodec | od -An -tx1 | tr -d ' ')" = 7f454c46
+          ls -l ui/diskos-audiodec
+          touch ui/diskos-audiodec
+          # Public FFmpeg 4.2.2 header archive: only checked against its pinned SHA-256 by the build; not redistributed.
+          mkdir -p hdr
+          curl -fsSL -o hdr/ffmpeg-4.2.2.tar.xz https://ffmpeg.org/releases/ffmpeg-4.2.2.tar.xz
       - name: Build mq_ui
-        run: docker run --rm -u "$(id -u):$(id -g)" -v "$PWD/ui:/src" diskos-ui-builder
+        run: |
+          docker run --rm -u "$(id -u):$(id -g)" -v "$PWD/ui:/src" -v "$PWD/hdr:/hdr:ro" \
+            -e STOCK_AV_HEADERS=/hdr/ffmpeg-4.2.2.tar.xz diskos-ui-builder
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
