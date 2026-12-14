@@ -103,6 +103,30 @@ static void root_rest(lv_obj_t *o)
 }
 
 
+/* Dip to black between screens: the old screen fades to black (FADE_OUT_MS), the new one is put in underneath, and the black fades away (FADE_IN_MS). It is only opacity of one
+ * black square, no sliding and no resampling. /usr/data/ui2_slide brings the old sideways slide back. */
+#define FADE_OUT_MS 90
+#define FADE_IN_MS  120
+static lv_obj_t *s_fade; static int s_fade_to = -1, s_fade_mode = 1;
+static void show_raw(int which);
+static void fade_exec(void *o, int32_t v){ lv_obj_set_style_opa((lv_obj_t *)o, (lv_opa_t)v, 0); }
+static void fade_end(void){ if(!s_fade) return; lv_anim_delete(s_fade, NULL); lv_obj_add_flag(s_fade, LV_OBJ_FLAG_HIDDEN); lv_obj_set_style_opa(s_fade, LV_OPA_TRANSP, 0); s_fade_to = -1; }
+static void fade_in_done(lv_anim_t *a){ (void)a; fade_end(); }
+static void fade_out_done(lv_anim_t *a){
+    (void)a; if(s_fade_to < 0 || !s_fade) return;
+    show_raw(s_fade_to);                              /* the new screen goes in while everything is black */
+    lv_obj_move_foreground(s_fade);
+    lv_anim_t b; lv_anim_init(&b); lv_anim_set_var(&b, s_fade); lv_anim_set_exec_cb(&b, fade_exec); lv_anim_set_values(&b, 255, 0);
+    lv_anim_set_duration(&b, FADE_IN_MS); lv_anim_set_path_cb(&b, lv_anim_path_ease_out); lv_anim_set_completed_cb(&b, fade_in_done); lv_anim_start(&b);
+}
+static void fade_between(lv_obj_t *od, int to)
+{
+    if(od){ lv_obj_set_x(od, 0); lv_obj_clear_flag(od, LV_OBJ_FLAG_HIDDEN); }
+    s_fade_to = to; lv_obj_set_style_opa(s_fade, LV_OPA_TRANSP, 0); lv_obj_clear_flag(s_fade, LV_OBJ_FLAG_HIDDEN); lv_obj_move_foreground(s_fade);
+    lv_anim_t a; lv_anim_init(&a); lv_anim_set_var(&a, s_fade); lv_anim_set_exec_cb(&a, fade_exec); lv_anim_set_values(&a, 0, 255);
+    lv_anim_set_duration(&a, FADE_OUT_MS); lv_anim_set_path_cb(&a, lv_anim_path_ease_in); lv_anim_set_completed_cb(&a, fade_out_done); lv_anim_start(&a);
+}
+
 static void show_raw(int which)
 {
     if (which < 0 || which >= SCR_COUNT) return;
@@ -160,6 +184,7 @@ static void anim_done_push(lv_anim_t *a)
 /* Slide between screens. dir = +1 push (new from right), -1 pop (new from left). */
 static void transition(int from, int to, int dir)
 {
+    fade_end();   /* a dip to black still running: the new change takes over from its black
     u2_queue_close_now();   /* the ui2 queue is an overlay: any screen change takes it away first */
     lv_obj_t *nw = (to >= 0 && to < SCR_COUNT) ? s_roots[to] : NULL;
     lv_obj_t *od = (from >= 0 && from < SCR_COUNT) ? s_roots[from] : NULL;
@@ -245,6 +270,8 @@ static void transition(int from, int to, int dir)
         ui_np_title_scroll(ui_screen_backlight_on());
         return;
     }
+
+    if (s_fade && s_fade_mode && od) { fade_between(od, to); ui_np_title_scroll(ui_screen_backlight_on()); return; }
 
     /* ---- UNIFIED push/pop - ONE motion language for the whole UI ----------------------------
      * The top screen SLIDES horizontally over a STATIC screen beneath (a blit - the only smooth
@@ -488,6 +515,10 @@ void screens_init(void)
     lv_obj_clear_flag(s_scrim, LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE);
     lv_obj_add_flag(s_scrim, LV_OBJ_FLAG_HIDDEN);
     lv_obj_add_event_cb(s_scrim, scrim_clip, LV_EVENT_DRAW_MAIN_BEGIN, NULL);
+    s_fade = lv_obj_create(parent); lv_obj_remove_style_all(s_fade); lv_obj_set_size(s_fade, LV_PCT(100), LV_PCT(100)); lv_obj_set_pos(s_fade, 0, 0);
+    lv_obj_set_style_bg_color(s_fade, TC(CANVAS), 0); lv_obj_set_style_bg_opa(s_fade, LV_OPA_COVER, 0); lv_obj_set_style_opa(s_fade, LV_OPA_TRANSP, 0);
+    lv_obj_clear_flag(s_fade, LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE); lv_obj_add_flag(s_fade, LV_OBJ_FLAG_HIDDEN);
+    s_fade_mode = access("/usr/data/ui2_slide", 0) != 0;
 
     home_create(s_roots[SCR_HOME]);
     u2dev_init();
