@@ -3360,6 +3360,7 @@ static void hb_build(void){
         for(int i = 0; i <= g_tn; i++){
             float y = HL_TOP + i * HL_ROW; hb_swatch(hb_theme(i), g_hsw[i]); hb_t *b = &g_hb[i];
             lv_obj_t *row = R_(sc, 0, y, 500, HL_ROW, 0, 0, LV_OPA_TRANSP); g_hrow[i] = row;
+            lv_obj_add_flag(row, LV_OBJ_FLAG_OVERFLOW_VISIBLE);   /* the middle disc swells to 106 css (overshoot) and the kept one carries a ring: 96 + 2*(3+2) px of ring is more than the 104 css row, which cut it off at the top and bottom */
             b->disc = R_(row, 36, 14, 10, 10, -1, g_hsw[i][1], LV_OPA_COVER);
             if(i == g_hkept){ lv_obj_set_style_outline_width(b->disc, 3, 0); lv_obj_set_style_outline_pad(b->disc, 2, 0); lv_obj_set_style_outline_color(b->disc, C(0xffffff), 0); }
             b->inner = R_(b->disc, 0, 0, 10, 10, -1, g_hsw[i][0], LV_OPA_COVER);
