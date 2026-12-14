@@ -111,6 +111,26 @@ static void str_trim(char *s){
     int n=(int)strlen(s);
     while(n>0 && (unsigned char)s[n-1]<=' ') s[--n]=0;
 }
+/* A tag from a file is untrusted text. Before it is stored: control characters (newline, tab, ESC, BEL, DEL, C1) become spaces, invisible and direction-changing
+ * characters (zero-width, bidi overrides, BOM, soft hyphen, NBSP) are dropped or turned into plain spaces, runs of spaces collapse, the ends are trimmed, and invalid UTF-8 is cut at
+ * its first bad byte. A tag that is nothing but such characters ends up empty, so it falls back to the file name / "Unknown ..." exactly like a missing tag. */
+static void tag_clean(char *s){
+    unsigned char *r=(unsigned char*)s, *w=(unsigned char*)s; int sp=1;   /* sp: the last thing written was a space (or nothing yet) */
+    while(*r){
+        unsigned c=*r; int n=1; unsigned cp=c;
+        if(c>=0xC2 && c<=0xDF){ n=2; cp=c&0x1f; } else if(c>=0xE0 && c<=0xEF){ n=3; cp=c&0x0f; } else if(c>=0xF0 && c<=0xF4){ n=4; cp=c&0x07; } else if(c>=0x80) break;
+        int bad=0; for(int i=1;i<n;i++){ if((r[i]&0xC0)!=0x80){ bad=1; break; } cp=(cp<<6)|(r[i]&0x3f); }
+        if(bad || (n==3 && (cp<0x800 || (cp>=0xD800 && cp<=0xDFFF))) || (n==4 && (cp<0x10000 || cp>0x10FFFF))) break;   /* invalid / overlong / surrogate: stop here */
+        r+=n;
+        if(cp<0x20 || cp==0x7f || (cp>=0x80 && cp<0xa0) || cp==0xA0 || cp==0x2028 || cp==0x2029 || (cp>=0x2000 && cp<=0x200A) || cp==0x3000 || cp==0x202F || cp==0x205F){
+            if(!sp){ *w++=' '; sp=1; } continue; }
+        if((cp>=0x200B && cp<=0x200F) || (cp>=0x202A && cp<=0x202E) || (cp>=0x2060 && cp<=0x206F) || cp==0xFEFF || cp==0xAD || cp==0x180E || (cp>=0xFFF9 && cp<=0xFFFB) || (cp>=0xE0000 && cp<=0xE007F)) continue;
+        if(cp==' '){ if(!sp){ *w++=' '; sp=1; } continue; }
+        for(int i=0;i<n;i++) *w++=r[i-n]; sp=0;
+    }
+    while(w>(unsigned char*)s && w[-1]==' ') w--;
+    *w=0;
+}
 /* NAME_CODE/TITLE_CODE/... : first 4 chars packed big-endian, 31-bit (matches the stock DB) */
 static int code4(const char *s){
     char b[5]="\0\0\0\0"; int j=0;
@@ -1114,12 +1134,14 @@ static int tags_with_provenance(const char *path, const char *fname,
         fclose(f);
         if(*dur_ms==AD_CANCELLED || scan_cancelled(NULL)) return AD_CANCELLED;
     }
+    tag_clean(title); tag_clean(artist); tag_clean(album); tag_clean(genre); tag_clean(album_artist);   /* untrusted text: see tag_clean */
     str_trim(album_artist);   /* whitespace-only album-artist -> empty, so it never overwrites a good value */
     if(title_tag && title[0]) *title_tag=1;
     if(!title[0]){                               /* filename (minus extension) */
         snprintf(title,TAGLEN,"%s",fname);
         char *dot=strrchr(title,'.'); if(dot) *dot=0;
-        str_trim(title);
+        str_trim(title); tag_clean(title);   /* a file name is untrusted text too */
+        if(!title[0]) snprintf(title,TAGLEN,"%s","Untitled");
     }
     if(!artist[0]) snprintf(artist,TAGLEN,"%s","Unknown artist");
     if(!album[0])  snprintf(album, TAGLEN,"%s","Unknown album");
