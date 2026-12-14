@@ -105,8 +105,8 @@ static void root_rest(lv_obj_t *o)
 
 /* Dip to black between screens: the old screen fades to black (FADE_OUT_MS), the new one is put in underneath, and the black fades away (FADE_IN_MS). It is only opacity of one
  * black square, no sliding and no resampling. /usr/data/ui2_slide brings the old sideways slide back. */
-#define FADE_OUT_MS 140
-#define FADE_IN_MS  190
+#define FADE_OUT_MS 90
+#define FADE_IN_MS  120
 static lv_obj_t *s_fade; static int s_fade_to = -1, s_fade_mode = 1;
 static void show_raw(int which);
 static void fade_exec(void *o, int32_t v){ lv_obj_set_style_opa((lv_obj_t *)o, (lv_opa_t)v, 0); }
