@@ -8,6 +8,7 @@
 #include <sys/stat.h>
 #include "ui2_themes.h"
 #include "lvgl/src/libs/tjpgd/tjpgd.h"
+#include "lvgl/src/core/lv_obj_event_private.h"
 #include "i18n.h"
 #include "ui2.h"
 #include "screens.h"
@@ -179,7 +180,18 @@ static void grad_raster(const char *css, uint32_t *px, int w, int h, float rad){
         g_cov_miss = 1;
     }
     grad_t g; grad_parse(css, &g);
-    if(g.n < 1){ for(int i = 0; i < w * h; i++) px[i] = 0xff444444; return; }
+    if(g.n < 1){   /* no cover and no colours at all: the plain "no image" placeholder, a grey tile with a music note (never the previous song's look) */
+        float rr = rad < 0 ? fminf(w, h) / 2.f : (float)rad;
+        for(int y = 0; y < h; y++) for(int x = 0; x < w; x++){
+            float fx = x + .5f, fy = y + .5f, a = 1;
+            if(rr > 0){ float qx = fx < rr ? rr - fx : (fx > w - rr ? fx - (w - rr) : 0), qy = fy < rr ? rr - fy : (fy > h - rr ? fy - (h - rr) : 0); if(qx > 0 && qy > 0) a = fminf(1.f, fmaxf(0.f, rr - hypotf(qx, qy) + .5f)); }
+            float u = fx / w, v = fy / h, hx = (u - .40f) / .13f, hy = (v - .68f) / .09f;   /* note: head (ellipse), stem, flag */
+            int ink = hx * hx + hy * hy <= 1.f || (u >= .50f && u <= .555f && v >= .30f && v <= .68f) || (u > .555f && u <= .70f && v >= .30f + (u - .555f) * .9f && v <= .38f + (u - .555f) * 1.4f);
+            uint32_t c = ink ? 0x6a6c78 : 0x2e2f38;
+            px[y * w + x] = ((uint32_t)lrintf(255 * a) << 24) | c;
+        }
+        return;
+    }
     float ca = cosf(g.ang * 3.14159265f / 180), sa = sinf(g.ang * 3.14159265f / 180);
     float dx = sa, dy = -ca, L = fabsf(w * dx) + fabsf(h * dy);
     float pcx = g.cx / 100.f * w, pcy = g.cy / 100.f * h;
@@ -679,7 +691,7 @@ static int roles_of(const char *g, u2_roles *o){
  * Each screen says where its colours come from (g_tg: an album / artist page's art, the carousel's centred album; NULL = the playing song). The goal is that
  * source's roles. `g_cur` is what is on screen: every frame it moves a little toward the goal, and everything that was painted in a role colour is bound to it
  * (rects, labels, arcs, the glow, the menu highlight), so the whole UI fades together without any screen being rebuilt. New screens build in g_cur. */
-static u2_roles g_cur, g_goal; static int g_cinit, g_goal_ok, g_goal_ser = -1; static const char *g_goal_src; static uint32_t g_goal_t; static float g_cf[8][3];
+static uint32_t g_goal_first; static u2_roles g_cur, g_goal; static int g_cinit, g_goal_ok, g_goal_ser = -1; static const char *g_goal_src; static uint32_t g_goal_t; static float g_cf[8][3];
 /* the kept theme is applied at the first frame, which after a flash can come before the card is mounted: its pictures, font and pieces all live on the card, so they failed to load while the
  * theme itself (kept in flash) was still marked as chosen. Once the card shows the theme's folder, the theme is applied again, exactly as choosing it would. */
 static int g_thwait;
@@ -742,8 +754,10 @@ void u2_theme_tick(void){
     if(!g_cinit) u2th_init();
     const char *src = theme_g(); int ser = th_ser();   /* the song, and whether its cover's own colours have arrived yet */
     if(src != g_goal_src || (!g_tg && ser != g_goal_ser) || !g_goal_ok){
-        if(src == g_goal_src && ser == g_goal_ser && !g_goal_ok && lv_tick_get() - g_goal_t < 200) goto go;   /* its palette is still being read: ask again shortly */
+        int changed = src != g_goal_src || ser != g_goal_ser; if(changed) g_goal_first = lv_tick_get();
+        if(!changed && !g_goal_ok && lv_tick_get() - g_goal_t < 200) goto go;   /* its palette is still being read: ask again shortly */
         u2_roles n; int ok = roles_of(src, &n); if(!src) ok = 1;
+        if(!ok && lv_tick_get() - g_goal_first > 1500) ok = 1;   /* a song with no cover colours after a moment gets the plain default look (n holds it), never the last song's accent */
         g_goal_t = lv_tick_get(); g_goal_src = src; g_goal_ser = ser;
         if(ok){ g_goal = n; g_goal_ok = 1; } else g_goal_ok = 0;
     }
@@ -2252,6 +2266,8 @@ static int ring_drag_pct(lv_point_t p){
     g_rpr = raw; return v;
 }
 static void nfade_exec(void *o, int32_t v){ lv_obj_set_style_opa((lv_obj_t *)o, (lv_opa_t)v, 0); }
+/* the art-mode lyrics layer fades as ONE picture (rendered together, then blended), so overlapping strokes (the wavy loading lines, the lyric glyphs) never show through each other */
+static void nfade_grp_exec(void *o, int32_t v){ lv_obj_set_style_opa_layered((lv_obj_t *)o, (lv_opa_t)v, 0); }
 static void nfade_done_hide(lv_anim_t *a){ lv_obj_add_flag((lv_obj_t *)a->var, LV_OBJ_FLAG_HIDDEN); }
 static void nfade_done(lv_anim_t *a){ if(g_nhide) lv_obj_add_flag((lv_obj_t *)a->var, LV_OBJ_FLAG_HIDDEN); }   /* faded out: also out of the touch path */
 static lv_obj_t *g_nknob;   /* a theme's own dot on the progress ring (the arc's knob is hidden then) */
@@ -2355,6 +2371,13 @@ static void nsk_hide(void){
 }
 static int g_lscr, g_lsy;   /* a finger is scrolling the art-mode lyrics: 0/1, last y */
 static int lyr_scroll_ok(void); static void lyr_scroll_drag(int dy); static void lyr_scroll_end(void);
+static lv_obj_t *g_ndot;
+static void dotcatch_hit(lv_event_t *e){
+    lv_hit_test_info_t *hi = (lv_hit_test_info_t *)lv_event_get_param(e); if(!hi || !g_narc) { if(hi) hi->res = false; return; }
+    const float A = (float)(S(476) + S(6)), wd = (float)S(10), r = A / 2 - wd / 2, th = (270.f + lv_arc_get_value(g_narc) * .36f) * (float)(M_PI / 180.0);
+    float dx = hi->point->x - (S(250) + r * cosf(th)), dy = hi->point->y - (S(250) + r * sinf(th));
+    hi->res = dx * dx + dy * dy <= 30.f * 30.f;   /* only a thumb-sized patch around the dot; everything else falls through to what is underneath */
+}
 static void now_arc_cb(lv_event_t *e){
     lv_event_code_t c = lv_event_get_code(e); lv_indev_t *in = lv_indev_active(); if(!in) return;
     if(c == LV_EVENT_PRESSED || c == LV_EVENT_PRESSING) g_gest_t = lv_tick_get();
@@ -2399,7 +2422,7 @@ static void now_arc_cb(lv_event_t *e){
         fprintf(stderr, "u2np art-click hide->%d dx=%d dy=%d\n", !g_nhide, p.x - g_ngx0, p.y - g_ngy0); fflush(stderr);   /* a tap on the artwork: hide the controls to see the cover, tap again to bring them back */
         g_nhide = !g_nhide;
         for(uint32_t i = 0; i < lv_obj_get_child_count(g_nroot); i++){
-            lv_obj_t *ch = lv_obj_get_child(g_nroot, i); if(ch == g_nart || ch == g_nseek || ch == g_nbig) continue;   /* the progress ring goes too: art-only means art only */
+            lv_obj_t *ch = lv_obj_get_child(g_nroot, i); if(ch == g_nart || ch == g_nseek || ch == g_nbig || ch == g_ndot) continue;   /* the progress ring goes too: art-only means art only */
             lv_anim_delete(ch, nfade_exec);
             lv_anim_t an; lv_anim_init(&an); lv_anim_set_var(&an, ch); lv_anim_set_exec_cb(&an, nfade_exec);
             lv_anim_set_duration(&an, 280); lv_anim_set_path_cb(&an, lv_anim_path_ease_in_out);
@@ -2409,9 +2432,9 @@ static void now_arc_cb(lv_event_t *e){
             lv_anim_start(&an);
         }
         if(g_nbig && lv_obj_is_valid(g_nbig) && lyr_on()){   /* with lyrics showing, the bare cover carries them at a larger size */
-            lv_anim_delete(g_nbig, nfade_exec); lv_obj_remove_flag(g_nbig, LV_OBJ_FLAG_HIDDEN);
-            lv_anim_t bn; lv_anim_init(&bn); lv_anim_set_var(&bn, g_nbig); lv_anim_set_exec_cb(&bn, nfade_exec); lv_anim_set_duration(&bn, 280); lv_anim_set_path_cb(&bn, lv_anim_path_ease_in_out);
-            int bc = lv_obj_get_style_opa(g_nbig, 0); lv_anim_set_values(&bn, bc, g_nhide ? 255 : 0); if(!g_nhide) lv_anim_set_completed_cb(&bn, nfade_done_hide); lv_anim_start(&bn);
+            lv_anim_delete(g_nbig, nfade_grp_exec); lv_obj_remove_flag(g_nbig, LV_OBJ_FLAG_HIDDEN);
+            lv_anim_t bn; lv_anim_init(&bn); lv_anim_set_var(&bn, g_nbig); lv_anim_set_exec_cb(&bn, nfade_grp_exec); lv_anim_set_duration(&bn, 280); lv_anim_set_path_cb(&bn, lv_anim_path_ease_in_out);
+            int bc = lv_obj_get_style_opa_layered(g_nbig, 0); lv_anim_set_values(&bn, bc, g_nhide ? 255 : 0); if(!g_nhide) lv_anim_set_completed_cb(&bn, nfade_done_hide); lv_anim_start(&bn);
         }
     }
 }
@@ -2581,7 +2604,8 @@ static void lyl_render(lyl_t *L){
     for(int k = 0; k < LYP; k++) if(!used[k]){ L->idx[k] = -1; lv_obj_add_flag(L->lab[k], LV_OBJ_FLAG_HIDDEN); }
     L->dirty = 0;
 }
-static void lyl_pos_exec(void *var, int32_t v){ lyl_t *L = (lyl_t *)var; L->pos = v / 1000.f; lyl_render(L); }
+static void lyl_phys_wake(void);
+static void lyl_pos_exec(void *var, int32_t v){ lyl_t *L = (lyl_t *)var; L->pos = v / 1000.f; if(L->big) lyl_phys_wake(); lyl_render(L); }   /* the camera follows `pos`: it must be running while pos glides, or the camera stops at the first tick of a move that has not started yet and only every other line moves it */
 static void lyl_make(lyl_t *L, lv_obj_t *parent, float x, float y, float w, float h, int fsz, int fcz, int big){
     lv_anim_delete(L, lyl_pos_exec); memset(L, 0, sizeof *L); L->big = big; L->fs = FN(fsz, big ? 700 : 600); L->fc = FN(fcz, 700); L->cur = -2; L->gen = ~0u; L->st = -1; L->w = S(w); L->vh = S(h);
     lv_obj_t *sc = lv_obj_create(parent); L->sc = sc; lv_obj_remove_style_all(sc); lv_obj_set_pos(sc, S(x), S(y)); lv_obj_set_size(sc, S(w), S(h));
@@ -2637,7 +2661,7 @@ static void lyl_measure(lyl_t *L, int budget){
 }
 /* the art mode's camera is a small physical thing: it follows the highlighted line with a critically damped spring, a finger drags it 1:1, a flick keeps coasting and slows by friction,
  * and past the first/last line it is pulled back by a spring. Everything else (which line is bright, where each line sits) still comes from `pos` and off[]. */
-static lv_timer_t *g_lph; static uint32_t g_lph_t;
+static lv_timer_t *g_lph; static uint32_t g_lph_t; static int g_lph_run;
 static int lyl_phys_step(lyl_t *L, float dt){
     if(L->drag || L->n <= 0) return L->drag;
     float lo = L->off[0], hi = L->off[L->n - 1]; int mov = 0;
@@ -2654,11 +2678,12 @@ static int lyl_phys_step(lyl_t *L, float dt){
     return mov;
 }
 static void lyl_phys_cb(lv_timer_t *t){
-    lyl_t *L = &g_lb; if(!lyl_alive(L) || !L->big || L->n <= 0 || L->mn < L->n){ lv_timer_pause(t); return; }
+    lyl_t *L = &g_lb; if(!lyl_alive(L) || !L->big || L->n <= 0 || L->mn < L->n){ g_lph_run = 0; lv_timer_pause(t); return; }
     uint32_t now = lv_tick_get(); float dt = (now - g_lph_t) / 1000.f; g_lph_t = now; if(dt > .05f) dt = .05f; if(dt <= 0) return;
-    int mov = lyl_phys_step(L, dt); lyl_render(L); if(!mov) lv_timer_pause(t);
+    int mov = lyl_phys_step(L, dt); lyl_render(L); if(!mov && !lv_anim_get(L, lyl_pos_exec)){ g_lph_run = 0; lv_timer_pause(t); }
 }
-static void lyl_phys_kick(void){ if(!g_lph) g_lph = lv_timer_create(lyl_phys_cb, 16, NULL); else lv_timer_resume(g_lph); g_lph_t = lv_tick_get(); }
+static void lyl_phys_kick(void){ if(!g_lph) g_lph = lv_timer_create(lyl_phys_cb, 16, NULL); else lv_timer_resume(g_lph); g_lph_t = lv_tick_get(); g_lph_run = 1; }
+static void lyl_phys_wake(void){ if(!g_lph_run) lyl_phys_kick(); }
 static int lyl_scrollable(const lyl_t *L){ return lyl_alive(L) && L->big && L->n > 0 && L->mn >= L->n; }
 static void lyl_drag(lyl_t *L, float dy){   /* the finger moved dy px (down = +): the list follows it, and the song no longer pulls the camera */
     if(!lyl_scrollable(L)) return;
@@ -2694,12 +2719,12 @@ void u2_now_lyrics_tick(void){
     if(lyl_alive(&g_li)){ int vis = g_nlyc && lv_obj_is_valid(g_nlyc) && !lv_obj_has_flag(g_nlyc, LV_OBJ_FLAG_HIDDEN); lyl_sync(&g_li); lyl_update(&g_li, idx, vis); }
     if(lyl_alive(&g_lb)){ int vis = g_nbig && lv_obj_is_valid(g_nbig) && !lv_obj_has_flag(g_nbig, LV_OBJ_FLAG_HIDDEN); lyl_sync(&g_lb); lyl_update(&g_lb, idx, vis); }
 }
-static int lyr_scroll_ok(void){ return g_nhide && g_nbig && lv_obj_is_valid(g_nbig) && !lv_obj_has_flag(g_nbig, LV_OBJ_FLAG_HIDDEN) && lv_obj_get_style_opa(g_nbig, 0) > 128 && lyl_scrollable(&g_lb); }
+static int lyr_scroll_ok(void){ return g_nhide && g_nbig && lv_obj_is_valid(g_nbig) && !lv_obj_has_flag(g_nbig, LV_OBJ_FLAG_HIDDEN) && lv_obj_get_style_opa_layered(g_nbig, 0) > 128 && lyl_scrollable(&g_lb); }
 static void lyr_scroll_drag(int dy){ lyl_drag(&g_lb, (float)dy); }
 static void lyr_scroll_end(void){ lyl_release(&g_lb); }
 static void lyr_big_make(lv_obj_t *root){   /* the art mode's veil and list (hidden until the cover is bare) */
     g_nbig = lv_obj_create(root); lv_obj_remove_style_all(g_nbig); lv_obj_set_size(g_nbig, 360, 360); lv_obj_set_pos(g_nbig, 0, 0);
-    lv_obj_clear_flag(g_nbig, LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE); lv_obj_set_style_opa(g_nbig, 0, 0); lv_obj_add_flag(g_nbig, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_clear_flag(g_nbig, LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE); lv_obj_set_style_opa_layered(g_nbig, 0, 0); lv_obj_add_flag(g_nbig, LV_OBJ_FLAG_HIDDEN);
     R_(g_nbig, 0, 0, 500, 500, 0, 0x000000, 140);
     lyl_make(&g_lb, g_nbig, 38, 0, 424, 500, 36, 36, 1);   /* the whole screen tall: the lines run off the top and bottom edges, not out of a box */
 }
@@ -2760,7 +2785,7 @@ static void now_build(void){
     int newsong = g_nsong != D->now || g_nser != D->now_ser; g_ndark = cur_dark_cover();
     int keep_hide = g_nhide;   /* a new song (or the cover's colours arriving) rebuilds the page: art mode stays as it was */
     lv_obj_clean(root); g_ninfo = g_nsq = g_nsh = g_nlyc = g_nclip = g_nbig = NULL; if(g_lyr_drag){ int tg = g_lyr_drag == 1 ? g_isl_k.x > ISL_COMMIT : g_isl_k.x >= 1 - ISL_COMMIT; g_lyr_drag = 0; ils_to(tg); }   /* a rebuild mid-swipe must not strand the island half-way: the drag's release will never arrive */
-    memset(&g_li, 0, sizeof g_li); memset(&g_lb, 0, sizeof g_lb); g_nknob = NULL; g_nseek = NULL; g_nlA = g_nlB = g_nclk = g_nplic = NULL; g_nsong = D->now; g_nser = D->now_ser; g_nchg = lv_tick_get(); g_sdown = g_shdown = 0; g_hsup = 0; g_hold = 0;
+    memset(&g_li, 0, sizeof g_li); memset(&g_lb, 0, sizeof g_lb); g_nknob = NULL; g_nseek = NULL; g_ndot = NULL; g_nlA = g_nlB = g_nclk = g_nplic = NULL; g_nsong = D->now; g_nser = D->now_ser; g_nchg = lv_tick_get(); g_sdown = g_shdown = 0; g_hsup = 0; g_hold = 0;
     const u2_song *s = D->now >= 0 ? &D->songs[D->now] : NULL;
     root_bg(root, u2r()->bg); { (void)u2r(); const u2_img_t *nb = bd_get("now"); if(nb && (nb != &g_ta.bg || !s)){ lv_obj_t *im = lv_image_create(root); lv_image_set_src(im, &nb->d); lv_image_set_pivot(im, 0, 0); lv_image_set_scale_x(im, 256 * 360 / nb->d.header.w); lv_image_set_scale_y(im, 256 * 360 / nb->d.header.h); lv_obj_set_pos(im, 0, 0); lv_obj_remove_flag(im, LV_OBJ_FLAG_CLICKABLE); } }
     g_nart = ART_(root, s ? s->g : NULL, 0, 0, 500, 500, 0);
@@ -2830,13 +2855,18 @@ static void now_build(void){
         g_nlB = T_(info, b, 19, 600, K_MUTE, LV_OPA_COVER, 288, 418, 60, 26, LV_TEXT_ALIGN_RIGHT);
         g_nsh = sh; lyr_island_make(box); lyr_big_make(root); ils_apply();   /* always built, shown by the springs: a rebuild never snaps the island */
     }
+    if(s && g_narc){   /* the progress dot stays grabbable where the info island lies over the ring: a transparent catcher ABOVE everything, answering only near the dot */
+        lv_obj_t *dc = lv_obj_create(root); lv_obj_remove_style_all(dc); lv_obj_set_size(dc, 360, 360); lv_obj_set_pos(dc, 0, 0); lv_obj_clear_flag(dc, LV_OBJ_FLAG_SCROLLABLE);
+        lv_obj_add_flag(dc, LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_ADV_HITTEST); lv_obj_clear_flag(dc, LV_OBJ_FLAG_GESTURE_BUBBLE);
+        lv_obj_add_event_cb(dc, dotcatch_hit, LV_EVENT_HIT_TEST, NULL); lv_obj_add_event_cb(dc, now_arc_cb, LV_EVENT_ALL, NULL); g_ndot = dc;
+    }
     g_nhide = keep_hide;
     if(g_nhide){   /* art mode carried over: everything but the cover is out at once, the big lyrics are in */
         for(uint32_t i = 0; i < lv_obj_get_child_count(g_nroot); i++){
-            lv_obj_t *ch = lv_obj_get_child(g_nroot, i); if(ch == g_nart || ch == g_nseek || ch == g_nbig) continue;
+            lv_obj_t *ch = lv_obj_get_child(g_nroot, i); if(ch == g_nart || ch == g_nseek || ch == g_nbig || ch == g_ndot) continue;
             lv_obj_set_style_opa(ch, 0, 0); lv_obj_add_flag(ch, LV_OBJ_FLAG_HIDDEN);
         }
-        if(g_nbig && lv_obj_is_valid(g_nbig) && lyr_on()){ lv_obj_remove_flag(g_nbig, LV_OBJ_FLAG_HIDDEN); lv_obj_set_style_opa(g_nbig, 255, 0); }
+        if(g_nbig && lv_obj_is_valid(g_nbig) && lyr_on()){ lv_obj_remove_flag(g_nbig, LV_OBJ_FLAG_HIDDEN); lv_obj_set_style_opa_layered(g_nbig, 255, 0); }
     }
     { int tn = ((int)lrintf(g_th * 10.f) % 3600 + 3600) % 3600; if(g_nart && tn){ g_nang = tn; (void)nspin_bind(); } }   /* a rebuilt screen (wake from sleep) shows the disc at the angle it had, not upright */
     nspin_update();

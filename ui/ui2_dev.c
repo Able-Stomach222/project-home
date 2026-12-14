@@ -760,9 +760,9 @@ static const mdb_song_t *ap_song(int id){ int N = mdb_song_count(); for(int i = 
 #define APC 120
 static int ap_pick(int cur, const int *have, int nh){
     int N = mdb_song_count(); if(N <= 0) return 0;
-    const mdb_song_t *c = ap_song(cur); int m = AP_MODE;
+    const mdb_song_t *c = ap_song(cur); int m = AP_MODE, relax = 0;   /* relax: artist mode may repeat that artist's songs before it ever leaves the artist */
     static const float XW[3] = { 8, 3, 1 };
-    for(int pass = 0; pass < 3; pass++){
+    for(int pass = 0; pass < 4; pass++){
         int cl[3][APC], seen[3] = { 0, 0, 0 }, kept[3] = { 0, 0, 0 };   /* three weight classes (same artist, same genre, the rest), each a fair random sample of its songs */
         for(int i = 0; i < N; i++){
             const mdb_song_t *s = mdb_song(i); if(!s || s->id <= 0 || s->id == cur) continue;
@@ -776,15 +776,16 @@ static int ap_pick(int cur, const int *have, int nh){
         for(int k = 0; k < 3; k++){
             float w = kept[k] ? XW[k] * (float)seen[k] / (float)kept[k] : 0;   /* a sample stands for the whole class: its weight is scaled back up */
             for(int i = 0; i < kept[k]; i++){
-                int id = cl[k][i]; if(ap_seen(id) || q_has_id(id)) continue;
+                int id = cl[k][i]; if((!relax && ap_seen(id)) || q_has_id(id)) continue;
                 int h = 0; for(int j = 0; j < nh && !h; j++) if(have[j] == id) h = 1; if(h) continue;
                 float f = 1.f + 1.5f * sc_score(&SC, SC_SONG, (uint32_t)id); if(f < 0.1f) f = 0.1f;   /* songs the person picks come up more, songs they skip less */
                 cid[k2] = id; cw[k2] = w * f; tot += w * f; k2++;
             }
         }
         if(tot > 0){ float r = (rand() % 100000) / 100000.f * tot; for(int i = 0; i < k2; i++){ if(r < cw[i]) return cid[i]; r -= cw[i]; } return cid[k2 - 1]; }
-        if(pass == 0 && AP_MODE == 2){ m = 0; continue; }
-        PLN = 0; ap_note(cur); m = AP_MODE;   /* everything has played: start the session's list over */
+        if(AP_MODE == 2 && pass == 0){ relax = 1; continue; }   /* the artist has nothing unplayed left: play the artist again, not another artist */
+        if(AP_MODE == 2 && pass == 1){ relax = 0; m = 0; continue; }
+        relax = 0; PLN = 0; ap_note(cur); m = AP_MODE;   /* everything has played: start the session's list over */
     }
     return 0;
 }

@@ -26,7 +26,7 @@ static void mp_pp_cb(lv_event_t *e){ (void)e; ui_transport_command("0201000C0000
 static void mp_tick(lv_timer_t *t){
     (void)t;
     track_state_t st; ipc_get_state(&st);
-    int show = st.have_track && st.path[0] && mp_screen_ok(screen_current());
+    int show = st.have_track && st.path[0] && mp_screen_ok(screen_current()) && !kbinput_active();   /* never over the keyboard */
     if(!show){ if(!lv_obj_has_flag(g_mp, LV_OBJ_FLAG_HIDDEN)) lv_obj_add_flag(g_mp, LV_OBJ_FLAG_HIDDEN); return; }
     if(lv_obj_has_flag(g_mp, LV_OBJ_FLAG_HIDDEN)){ lv_obj_remove_flag(g_mp, LV_OBJ_FLAG_HIDDEN); g_last_path[0] = 0; g_last_play = -1; }
     lv_obj_move_foreground(g_mp);
