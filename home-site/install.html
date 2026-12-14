@@ -10,39 +10,27 @@
 *{box-sizing:border-box}
 html,body{margin:0;background:#fff;color:#000;font-family:Arial,Helvetica,sans-serif}
 a{color:#000}
-.bar{background:#000;color:#f9762b;font-family:'Doto',monospace;font-weight:900;letter-spacing:1px;display:flex;justify-content:space-between;align-items:center;padding:14px 24px;font-size:18px}
-.bar a{color:#fff;text-decoration:none;background:#000;border:2px solid #fff;padding:4px 12px;font-size:14px}
-.bar a:hover{background:#f9762b;color:#000;border-color:#f9762b}
-.fade{height:28px;background:linear-gradient(#000,rgba(0,0,0,0))}
-main{max-width:760px;margin:-8px auto 0;padding:0 24px 64px}
-h1{font-family:'Doto',monospace;font-weight:900;font-size:clamp(34px,7vw,56px);line-height:1.05;margin:8px 0 18px;letter-spacing:1px}
-.warn{background:#f9762b;padding:14px 18px;font-weight:700;line-height:1.4;margin:0 0 28px}
-.dl{display:block;background:#f9762b;text-align:center;font-family:'Doto',monospace;font-weight:900;font-size:28px;letter-spacing:2px;text-decoration:none;padding:22px 12px;margin:0 0 10px}
+.hd{position:relative;line-height:0;background:#000}
+.hd img,.tt img{width:100%;height:auto;display:block}
+.hd a{position:absolute;left:85.8%;top:3%;width:14%;height:87%}
+.tt{line-height:0}
+main{max-width:770px;margin:0 auto;padding:0 24px 64px}
+.dl{display:block;background:#f9762b;text-align:center;font-family:'Doto',monospace;font-weight:900;font-size:28px;letter-spacing:2px;text-decoration:none;padding:22px 12px;margin:28px 0 10px;color:#000}
 .dl:hover{background:#000;color:#f9762b}
-.note{font-size:14px;line-height:1.45;margin:0 0 36px}
-ol{list-style:none;counter-reset:s;padding:0;margin:0}
-li{counter-increment:s;position:relative;padding:0 0 22px 64px;line-height:1.5}
-li::before{content:counter(s);position:absolute;left:0;top:0;width:44px;height:44px;background:#000;color:#f9762b;font-family:'Doto',monospace;font-weight:900;font-size:26px;text-align:center;line-height:44px}
-li b{display:block;font-size:18px;margin-bottom:2px}
+.note{font-size:14px;line-height:1.45;margin:0 0 26px}
+.gd{display:block;width:100%;max-width:770px;height:auto;margin:0 auto 26px}
 .foot{margin-top:140px;margin-bottom:80px;border-top:2px solid #000;padding-top:14px;font-family:'Doto',monospace;font-weight:900;font-size:11px;letter-spacing:.5px;line-height:1.6}
 </style>
 </head>
 <body>
-<div class="bar"><span>// BETA BUILD //</span><a href="./">BACK</a></div>
-<div class="fade"></div>
+<div class="hd"><img src="img/install-bar.png" alt="// BETA BUILD //"><a href="./" aria-label="Back"></a></div>
+<div class="tt"><img src="img/install-title.png" alt="Install project HOME. Unofficial. Not made by FiiO or Snowsky. Flashing can fail, so flash at your own risk. Only firmware V2.57 is tested."></div>
 <main>
-<h1>Install project HOME</h1>
-<p class="warn">Unofficial. Not made by FiiO or Snowsky. Flashing can fail, so flash at your own risk. Only firmware V2.57 is tested.</p>
-
 <a class="dl" id="dl" href="https://github.com/Able-Stomach222/project-home/releases/download/v0.1.0-beta/project-HOME-installer.zip">DOWNLOAD</a>
 <p class="note" id="dlnote">Windows only. The download starts on its own; if it does not, press the button.</p>
 
-<ol>
-<li><b>Unzip it</b>Extract the whole zip into a new folder. Keep <code>home_installer.exe</code>, <code>assets</code> and <code>payload</code> together.</li>
-<li><b>Get the Disc ready</b>Power the Disc off. Hold <b style="display:inline;font-size:inherit">Volume Down</b>, and connect a USB data cable directly to the PC. The Disc screen stays black.</li>
-<li><b>Open the installer and press FLASH</b>Open <code>home_installer.exe</code>. When the bar says CONNECTED, press FLASH. If something is missing, the installer downloads it first: the diskOS tool from <a href="https://github.com/b0hemia/diskOS" target="_blank" rel="noopener">diskOS by b0hemia</a> (about 300 MB) and the official FiiO V2.57 firmware (about 100 MB). Both are checked before use. Windows may ask for approval to set up the USB driver. Say yes.</li>
-<li><b>Wait</b>Do not unplug the Disc or let the PC sleep until the installer says it is done.</li>
-</ol>
+<img class="gd" src="img/install-guide.png" alt="Installer guide. 1: download and extract project-HOME-installer.zip. 2: open home_installer inside the extracted folder. 3: if Windows protected your PC appears, click More info, then Run anyway. 4: wait for the installer to load. Then follow the guide inside the installer.">
+<p class="note">Then follow the guide inside the installer: put the Disc in flash mode and press FLASH.</p>
 
 <p class="note" style="margin-top:12px"><b>If something goes wrong:</b> stop and read <a href="https://github.com/Able-Stomach222/project-home/blob/main/RECOVERY.txt" target="_blank" rel="noopener">RECOVERY.txt</a> first. If an error appears after writing started, leave the Disc powered and connected for 25 minutes before you do anything else.</p>
 
