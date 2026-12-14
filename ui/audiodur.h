@@ -54,6 +54,70 @@ static off_t ad_skip_id3(FILE *f, off_t fsz){
 }
 
 /* ---- FLAC ---- */
+/* FLAC written by a streaming encoder has total_samples = 0 in STREAMINFO. Find the LAST audio frame instead: its header
+ * carries its first sample (or frame number) and block size, so length = start + block size. Scans backwards through
+ * the final 512 KB; a header is accepted only when its CRC-8 and its rate / channel / bit-depth fields agree with
+ * STREAMINFO, so random audio bytes are very unlikely to pass. Returns 0 (unknown) if nothing valid is found. */
+static unsigned ad_crc8(const unsigned char *p, int n){
+    unsigned c = 0; while(n--){ c ^= *p++; for(int i = 0; i < 8; i++) c = (c & 0x80) ? ((c << 1) ^ 0x07) & 0xff : (c << 1) & 0xff; }
+    return c;
+}
+static long long ad_flac_tail(FILE *f, off_t fsz, off_t audio_start, const unsigned char *si, uint32_t rate){
+    uint32_t maxbs = ((uint32_t)si[2] << 8) | si[3];
+    unsigned chan = ((si[12] >> 1) & 7) + 1, bps = (((si[12] & 1) << 4) | (si[13] >> 4)) + 1;
+    const off_t WIN = 512 * 1024;
+    off_t lo = fsz > WIN ? fsz - WIN : 0;
+    if(lo < audio_start) lo = audio_start;
+    off_t n = fsz - lo; if(n < 16) return 0;
+    unsigned char *buf = (unsigned char *)malloc((size_t)n);
+    if(!buf) return 0;
+    long long res = 0;
+    if(ad_read_at(f, lo, buf, (size_t)n)){
+        for(off_t i = n - 6; i >= 0 && !res; i--){
+            if(buf[i] != 0xff || (buf[i+1] & 0xfe) != 0xf8) continue;
+            int variable = buf[i+1] & 1;
+            unsigned bsc = buf[i+2] >> 4, rc = buf[i+2] & 15, ch = buf[i+3] >> 4, sz = (buf[i+3] >> 1) & 7;
+            if(buf[i+3] & 1) continue;                                   /* reserved bit */
+            if(bsc == 0 || rc == 15) continue;
+            if(ch > 10) continue;
+            unsigned fch = ch < 8 ? ch + 1 : 2;
+            if(fch != chan) continue;
+            static const unsigned bpsv[8] = {0, 8, 12, 0, 16, 20, 24, 32};
+            if(sz != 0 && (bpsv[sz] == 0 || bpsv[sz] != bps)) continue;
+            off_t q = i + 4;                                             /* UTF-8 style coded number, up to 7 bytes */
+            if(q >= n) continue;
+            unsigned lead = buf[q]; int extra;
+            if(lead < 0x80) extra = 0; else if((lead & 0xe0) == 0xc0) extra = 1; else if((lead & 0xf0) == 0xe0) extra = 2;
+            else if((lead & 0xf8) == 0xf0) extra = 3; else if((lead & 0xfc) == 0xf8) extra = 4;
+            else if((lead & 0xfe) == 0xfc) extra = 5; else if(lead == 0xfe) extra = 6; else continue;
+            if(q + 1 + extra >= n) continue;
+            unsigned long long num = extra == 0 ? lead : (lead & (0x3f >> extra));
+            if(extra == 6) num = 0;
+            int bad = 0;
+            for(int k = 1; k <= extra; k++){ unsigned c = buf[q + k]; if((c & 0xc0) != 0x80){ bad = 1; break; } num = (num << 6) | (c & 0x3f); }
+            if(bad) continue;
+            q += 1 + extra;
+            uint32_t bs;
+            if(bsc == 1) bs = 192; else if(bsc >= 2 && bsc <= 5) bs = 576u << (bsc - 2);
+            else if(bsc == 6){ if(q + 1 > n) continue; bs = (uint32_t)buf[q] + 1; q += 1; }
+            else if(bsc == 7){ if(q + 2 > n) continue; bs = (((uint32_t)buf[q] << 8) | buf[q+1]) + 1; q += 2; }
+            else bs = 256u << (bsc - 8);
+            if(rc == 12){ q += 1; } else if(rc == 13 || rc == 14){ q += 2; }
+            if(rc != 0){                                                 /* explicit rate code must match STREAMINFO */
+                static const uint32_t rt[12] = {0, 88200, 176400, 192000, 8000, 16000, 22050, 24000, 32000, 44100, 48000, 96000};
+                if(rc < 12 && rt[rc] != rate) continue;
+            }
+            if(q + 1 > n) continue;
+            if(ad_crc8(buf + i, (int)(q - i)) != buf[q]) continue;
+            unsigned long long total_samples = variable ? num + bs : num * (unsigned long long)(maxbs ? maxbs : bs) + bs;
+            if(total_samples == 0 || total_samples > (unsigned long long)rate * 86400ULL) continue;   /* longer than a day: not real */
+            res = ad_muldiv(total_samples, 1000ULL, rate);
+        }
+    }
+    free(buf);
+    return res;
+}
+
 static long long ad_flac(FILE *f, off_t fsz){
     off_t o = ad_skip_id3(f, fsz);
     unsigned char b[42];
@@ -63,7 +127,8 @@ static long long ad_flac(FILE *f, off_t fsz){
     const unsigned char *s = b + 8;
     uint32_t rate = ((uint32_t)s[10]<<12) | ((uint32_t)s[11]<<4) | (s[12]>>4);
     unsigned long long total = ((unsigned long long)(s[13] & 0x0f)<<32) | ad_be32(s + 14);
-    if(rate == 0 || total == 0) return 0;                                    /* 0 samples = "unknown" in FLAC */
+    if(rate == 0) return 0;
+    if(total == 0) return ad_flac_tail(f, fsz, o, b + 8, rate);              /* 0 samples = "unknown" (streamed encode): read the last frame */
     return ad_muldiv(total, 1000ULL, rate);
 }
 

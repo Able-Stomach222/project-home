@@ -1,0 +1,45 @@
+name: Build mq_ui (pinned toolchain)
+
+# Builds ui/ with the repo's own Dockerfile (pinned musl-cross-make, GCC 11.2, MIPS32r2 FP64 NaN2008) and publishes the
+# resulting mq_ui as a pre-release asset, so a build can be fetched without a local toolchain. Nothing here is shipped to
+# testers: a ci-build-* pre-release is a test artifact, the real release is the v0.1.x-beta tag.
+
+on:
+  push:
+    branches: [main]
+    paths: ['ui/**', '.github/workflows/build-ui.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - name: Build the toolchain image (cached after the first run)
+        uses: docker/build-push-action@v6
+        with:
+          context: ui
+          load: true
+          tags: diskos-ui-builder
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - name: Build mq_ui
+        run: docker run --rm -u "$(id -u):$(id -g)" -v "$PWD/ui:/src" diskos-ui-builder
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -e
+          cd ui
+          file mq_ui
+          md5sum mq_ui | tee mq_ui.md5
+          tag="ci-build-${GITHUB_SHA::8}"
+          gh release create "$tag" mq_ui mq_ui.md5 --prerelease \
+            --title "CI build ${GITHUB_SHA::8} (test artifact, not a release)" \
+            --notes "mq_ui built from commit $GITHUB_SHA by the pinned toolchain. md5: $(cut -d' ' -f1 mq_ui.md5)" \
+            --target "$GITHUB_SHA"

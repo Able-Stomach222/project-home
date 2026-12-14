@@ -434,13 +434,64 @@ static int vorbis_comments(const unsigned char *b, uint32_t len, char *title,cha
 }
 
 /* FLAC: "fLaC" magic + metadata blocks; parse the VORBIS_COMMENT block (type 4) for
- * TITLE/ARTIST/ALBUM/GENRE (UTF-8, little-endian lengths). Bounded like the ID3 path. */
+ * TITLE/ARTIST/ALBUM/GENRE (UTF-8, little-endian lengths).
+ * Hardened for real-world libraries:
+ *  - an ID3v2 tag in front of "fLaC" (written by some taggers and rippers) is stepped over, not treated as corruption;
+ *  - the comment block is STREAMED, one entry at a time, so a huge block (embedded lyrics, long comments, many
+ *    entries) never needs a big buffer and never fails the whole file: an oversized entry is cut to what fits
+ *    (a long TITLE is truncated) or skipped unread (LYRICS);
+ *  - a damaged entry table still fails closed: the fields are put back and the caller falls back to the filename. */
+static int flac_take(char *kv, char *title,char *artist,char *album,char *genre,char *album_artist, int *track, int *disc){
+    char *eq=strchr(kv,'='); if(!eq) return 0;
+    *eq=0; const char *k=kv, *v=eq+1;
+    if     (!strcasecmp(k,"TITLE")  && !title[0])  snprintf(title, TAGLEN,"%s",v);
+    else if(!strcasecmp(k,"ARTIST") && !artist[0]) snprintf(artist,TAGLEN,"%s",v);
+    else if(!strcasecmp(k,"ALBUM")  && !album[0])  snprintf(album, TAGLEN,"%s",v);
+    else if(!strcasecmp(k,"GENRE")  && !genre[0])  snprintf(genre, TAGLEN,"%s",v);
+    else if(!strcasecmp(k,"TRACKNUMBER") && !*track) *track = tag_int(v);
+    else if(!strcasecmp(k,"DISCNUMBER")  && !*disc)  *disc  = tag_int(v);
+    else if((!strcasecmp(k,"ALBUMARTIST")||!strcasecmp(k,"ALBUM ARTIST")) && !album_artist[0]) snprintf(album_artist,TAGLEN,"%s",v);
+    return 1;
+}
+/* Reads the comment block that starts at the current file position and is `len` bytes long. 1 = ok, 0 = damaged. */
+static int flac_comments_stream(FILE *f, uint64_t len, char *title,char *artist,char *album,char *genre,
+                                char *album_artist, int *track, int *disc){
+    unsigned char w[4]; uint64_t rem=len;
+    if(rem<8 || fread(w,1,4,f)!=4) return 0;
+    rem-=4; uint32_t vlen=le32(w);
+    if(vlen>rem-4) return 0;                                   /* vendor string + the 4-byte count must fit */
+    if(vlen && fseeko(f,(off_t)vlen,SEEK_CUR)!=0) return 0;
+    rem-=vlen;
+    if(fread(w,1,4,f)!=4) return 0;
+    rem-=4; uint32_t cnt=le32(w);
+    char kv[1088];
+    for(uint32_t i=0;i<cnt;i++){
+        if(rem<4 || fread(w,1,4,f)!=4) return 0;
+        rem-=4; uint32_t clen=le32(w);
+        if(clen>rem) return 0;
+        uint32_t take = clen < sizeof kv - 1 ? clen : (uint32_t)(sizeof kv - 1);
+        if(take && fread(kv,1,take,f)!=take) return 0;
+        kv[take]=0;
+        if(memchr(kv,0,take)==NULL) flac_take(kv,title,artist,album,genre,album_artist,track,disc);
+        if(clen>take && fseeko(f,(off_t)(clen-take),SEEK_CUR)!=0) return 0;   /* skip what did not fit, unread */
+        rem-=clen;
+    }
+    return 1;
+}
 static void flac_read(FILE *f, char *title,char *artist,char *album,char *genre,
                       char *album_artist, int *track, int *disc, int *rerr){
-    unsigned char magic[4];
-    if(fread(magic,1,4,f)!=4 || memcmp(magic,"fLaC",4)!=0) { if(rerr)*rerr=1; return; }
+    unsigned char magic[10];
     struct stat st;
     if(fstat(fileno(f),&st)!=0){ if(rerr)*rerr=1; return; }
+    if(fread(magic,1,4,f)!=4){ if(rerr)*rerr=1; return; }
+    if(!memcmp(magic,"ID3",3)){                               /* ID3v2 in front: skip it (header 10 bytes + syncsafe size) */
+        if(fread(magic+4,1,6,f)!=6){ if(rerr)*rerr=1; return; }
+        if((magic[6]|magic[7]|magic[8]|magic[9]) & 0x80){ if(rerr)*rerr=1; return; }
+        uint64_t sz = 10 + (((uint64_t)magic[6]<<21)|((uint64_t)magic[7]<<14)|((uint64_t)magic[8]<<7)|magic[9]) + ((magic[5]&0x10) ? 10 : 0);
+        if(sz+4 > (uint64_t)st.st_size || fseeko(f,(off_t)sz,SEEK_SET)!=0 || fread(magic,1,4,f)!=4){ if(rerr)*rerr=1; return; }
+    }
+    if(memcmp(magic,"fLaC",4)!=0){ if(rerr)*rerr=1; return; }
+    tag_fields saved; tags_save(&saved, title, artist, album, genre, album_artist, track, disc);
     for(int guard=0; guard<256; guard++){
         unsigned char h[4];
         if(fread(h,1,4,f)!=4){ if(rerr)*rerr=1; return; }
@@ -449,17 +500,14 @@ static void flac_read(FILE *f, char *title,char *artist,char *album,char *genre,
         off_t at=ftello(f);
         if(at<0 || at>st.st_size || len>(uint64_t)(st.st_size-at)){ if(rerr)*rerr=1; return; }
         if(type==4){                                    /* VORBIS_COMMENT */
-            if(len<8 || len>1024*1024){ if(rerr)*rerr=1; return; }
-            unsigned char *b=malloc(len); if(!b){ if(rerr)*rerr=1; return; }   /* OOM: signal a real read failure (ferror won't catch it) */
-            if(fread(b,1,len,f)!=len){ if(rerr)*rerr=1; free(b); return; }                      /* short read: ferror() in tags_from_file distinguishes IO error from EOF */
-            if(!vorbis_comments(b,len,title,artist,album,genre,album_artist,track,disc)){
+            if(!flac_comments_stream(f,len,title,artist,album,genre,album_artist,track,disc)){
+                tags_restore(&saved, title, artist, album, genre, album_artist, track, disc);
                 if(rerr) *rerr=1;
             }
-            free(b);
             return;                                      /* got the comment block */
         }
-        if(last) return;
-        if(fseek(f,(long)len,SEEK_CUR)!=0){ if(rerr) *rerr=1; return; }   /* seek failure (ferror will not catch every errno) */
+        if(last) return;                                 /* no comment block at all: filename fallback, not an error */
+        if(fseeko(f,(off_t)len,SEEK_CUR)!=0){ if(rerr) *rerr=1; return; }
     }
     if(rerr)*rerr=1;
 }
@@ -1054,6 +1102,7 @@ static int tags_with_provenance(const char *path, const char *fname,
         else if(has_ext(fname,".aac")) id3v2_read(f,title,artist,album,genre,album_artist,track,disc,&rerr);  /* ADTS may lead with ID3v2 */
         /* .wav/.dff/.dts (and any other accepted container) -> filename fallback below; no tag probing,
          * so a WAV whose last 128 bytes happen to start with "TAG" isn't misread as ID3v1. */
+        if(rerr && has_ext(fname,".flac")) fprintf(stderr,"scanner: flac tag read failed rerr=%d ferror=%d errno=%d name_len=%zu\n", rerr, ferror(f), errno, strlen(fname));
         if(ferror(f)) rerr=1;   /* ANY stream IO error during tag reads (headers/seeks/body) -> a read failure,
                                  * not "no tags" (feof/clean EOF does NOT set this, so a short valid file still
                                  * falls back to filename). Catches the header/seek paths rerr doesn't. */
@@ -1249,6 +1298,7 @@ static void upsert_song(const char *path, const char *fname){
         return;
     }
     if(tst < 0 || dur_ms < 0){
+        fprintf(stderr,"scanner: audio-read why tst=%d dur=%lld ext=%s\n", tst, dur_ms, strrchr(fname,'.') ? strrchr(fname,'.') : "?");   /* which of the two tripped it */
         protect_root(path, 0, "audio-read");
         if(g_scan_err) return;
     }
