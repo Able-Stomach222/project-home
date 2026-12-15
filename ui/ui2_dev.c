@@ -430,6 +430,7 @@ static void light_refresh(void){
 }
 
 static void rebuild(int scr){ lv_obj_t *r = screen_get_root(scr); if(r) lv_obj_clean(r); }
+static int u32_cmp(const void *x, const void *y){ uint32_t a = *(const uint32_t *)x, b = *(const uint32_t *)y; return a < b ? -1 : a > b; }
 static void full_refresh(void){
     int n = mdb_album_count(); if(n > HUB_ALB) n = HUB_ALB;
     n = n > 0 ? mdb_albums(alb_name, alb_art, alb_cnt, n) : 0; if(n > HUB_ALB) n = HUB_ALB;
@@ -475,7 +476,24 @@ static void full_refresh(void){
         k++;
     }
     DATA.songs = SNG; DATA.n_songs = k; DATA.ov_from = OVB; DATA.ov_n = OVN;
-    for(int i = 0; i < m; i++){ int na = 0, ns = 0; for(int j = 0; j < k; j++) if(!strcmp(sng_a[j], art_name[i])){ ns++; } for(int j = 0; j < n; j++) if(!strcmp(alb_art[j], art_name[i])) na++; ART[i].n_albums = na; ART[i].n_songs = ns; }
+    {   /* per-artist counts from the SAME credit matching the artist's own song list uses (mdb_artist_songs): a song counts for
+         * every artist credited on it ("A; B" -> A and B), and an album counts for every artist with a song on it - not only for
+         * the one name the album cache keeps as its artist (that left split credits and guest artists at 0 songs / 0 albums) */
+        int tot = mdb_song_count();
+        const mdb_song_t **hit = tot > 0 ? malloc((size_t)tot * sizeof *hit) : NULL;
+        uint32_t *ah = tot > 0 ? malloc((size_t)tot * sizeof *ah) : NULL;
+        for(int i = 0; i < m; i++){
+            int ns = hit ? mdb_artist_songs(art_name[i], hit, tot) : 0, na = 0;
+            if(ah && ns > 0){
+                int c = 0;
+                for(int j = 0; j < ns; j++) if(hit[j]->album[0]) ah[c++] = (uint32_t)hit[j]->album_h;
+                qsort(ah, (size_t)c, sizeof *ah, u32_cmp);
+                for(int a = 0; a < c; a++) if(a == 0 || ah[a] != ah[a-1]) na++;
+            }
+            ART[i].n_albums = na; ART[i].n_songs = ns;
+        }
+        free(hit); free(ah);
+    }
     for(int i = 0; i < n; i++) ALB[i].n_songs = alb_cnt[i];
     /* dial: eighteen tiles (three pages) of what is played most - songs by PLAY_STATS, topped up with the most recent - with an album tile after every fourth song */
     int nd = 0;
