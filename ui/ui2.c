@@ -918,7 +918,7 @@ static void tip_free(lv_event_t *e){ lv_draw_buf_destroy(lv_event_get_user_data(
 static float bat_bake(lv_obj_t *box, int pct, uint32_t hi, int curved, float ang, float R, float th_s){
     const uint32_t TRK = 0x44454f; const float k = 0.72f, D2R = 3.14159265f / 180.f, R2D = 180.f / 3.14159265f, LC = 49.f, HC = 24.f;   /* the pill's length and height in css px: the mask is stretched over it */
     bmask_t m; bmask_get(&m);
-    float frac = pct >= 100 ? 1.f : fmaxf(16.f / 46.f, pct / 100.f), xb = m.x0 + frac * (m.x1 - m.x0);
+    float frac = pct >= 100 ? 1.f : fmaxf(.03f, pct / 100.f), xb = m.x0 + frac * (m.x1 - m.x0);
     int BW = curved ? 60 : m.w, BH = curved ? 44 : m.h, ox = 0, oy = 0;
     if(curved){ float cx = k * (250 + R * sinf(ang * D2R)), cy = k * (250 - R * cosf(ang * D2R)); ox = (int)floorf(cx) - BW / 2; oy = (int)floorf(cy) - BH / 2; }
     lv_draw_buf_t *tb = lv_draw_buf_create(BW, BH, LV_COLOR_FORMAT_ARGB8888, 0);
