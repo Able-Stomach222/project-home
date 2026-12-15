@@ -25,6 +25,7 @@
 #include <string.h>
 #include <stdlib.h>
 #include "ui2_nowrite.h"
+#include "credits.h"
 
 
 /* cover-derived roles (the HTML builder's derived(): ground/row/surface/line over #0e0f13, muted text lifted to 4.6:1, accents lifted to 4.5:1) */
@@ -597,11 +598,29 @@ static int u2_cover_pal(const char *path, u2_pal *out){
 /* the cover every colour comes from: the playing song's, or (on an album / artist page) that page's own art */
 static const char *g_tg;
 static const char *theme_g(void){ return g_tg ? g_tg : (D && D->now >= 0 ? D->songs[D->now].g : NULL); }
+/* Which albums an artist is on: an album counts when ANY song on it credits the artist (credits.h), not only when the album's one stored artist name equals it.
+ * alb_prep(a) fills the table once per page build; alb_of(j) reads it. */
+static uint8_t *g_abt; static int g_abn;
+static void alb_prep(const u2_artist *a){
+    if(!D) return; lv_free(g_abt); g_abt = NULL; g_abn = D->n_albums > 0 ? D->n_albums : 0;
+    if(!g_abn || !a || !a->name){ g_abn = 0; return; }
+    g_abt = lv_malloc((size_t)g_abn); if(!g_abt){ g_abn = 0; return; } memset(g_abt, 0, (size_t)g_abn);
+    for(int j = 0; j < g_abn; j++) if(D->albums[j].artist && cr_has(D->albums[j].artist, a->name)) g_abt[j] = 1;
+    for(int i = 0; i < D->n_songs; i++){ const u2_song *sg = &D->songs[i]; if(sg->ai >= 0 && sg->ai < g_abn && !g_abt[sg->ai] && sg->artist && cr_has(sg->artist, a->name)) g_abt[sg->ai] = 1; }
+}
+static int alb_of(int j){ return g_abt && j >= 0 && j < g_abn && g_abt[j]; }
+/* the artist a credit line opens: its first credited artist that has a page (a song by "A; B" opens A) */
+static int art_for_credit(const char *credit){
+    if(!D || !credit) return -1;
+    char t[24][128]; int n = cr_split(credit, &t[0][0], 24, 128);
+    for(int k = 0; k < n; k++) for(int i = 0; i < D->n_artists; i++) if(D->artists[i].name && !strcasecmp(D->artists[i].name, t[k])) return i;
+    return -1;
+}
 /* the cover to theme an artist page by: its own picture if it has a real one, else its first album's cover */
 static const char *artist_theme_g(int ri){
     if(!D || ri < 0 || ri >= D->n_artists) return NULL; const u2_artist *a = &D->artists[ri];
     if(a->g && strchr(a->g, 1)) return a->g;
-    for(int i = 0; i < D->n_albums; i++) if(D->albums[i].artist && !strcmp(D->albums[i].artist, a->name) && D->albums[i].g && strchr(D->albums[i].g, 1)) return D->albums[i].g;
+    alb_prep(a); for(int i = 0; i < D->n_albums; i++) if(alb_of(i) && D->albums[i].g && strchr(D->albums[i].g, 1)) return D->albums[i].g;
     return NULL;
 }
 /* dark cover (mean lightness < .40): overlay buttons turn light glass instead of dark */
@@ -1821,7 +1840,7 @@ static void flow_ev(lv_event_t *e){
             else { float tgt = xc > 250 ? r + 1 : r - 1; if(tgt >= 0 && tgt < n) flow_snap(tgt); }
         } else if(yc >= 346 && yc < 425) flow_open(r);
         else if(yc >= 425 && yc < 470 && A && A->open_artist && D && r >= 1 && r <= D->n_albums){
-            for(int i = 0; i < D->n_artists; i++) if(!strcmp(D->artists[i].name, D->albums[r - 1].artist)){ A->open_artist(i); break; }
+            { int ai_ = art_for_credit(D->albums[r - 1].artist); if(ai_ >= 0) A->open_artist(ai_); }
         }
     }
 }
@@ -1993,7 +2012,7 @@ static void sheet_album(lv_event_t *e){ (void)e; int si = g_ssong; veil_out(&g_s
 static void sheet_artist(lv_event_t *e){
     (void)e; int si = g_ssong; veil_out(&g_sveil);
     if(!qv_ok(si) || !A || !A->open_artist) return;
-    for(int i = 0; i < D->n_artists; i++) if(!strcmp(D->artists[i].name, D->songs[si].artist)){ A->open_artist(i); return; }
+    { int ai_ = art_for_credit(D->songs[si].artist); if(ai_ >= 0){ A->open_artist(ai_); return; } }
 }
 static int g_sgen;   /* the song menu was opened from the artist page: its fourth button goes to the song's genre */
 static void sheet_genre(lv_event_t *e){
@@ -2771,7 +2790,7 @@ static void sheet_ev(lv_event_t *e){
     } else if(c == LV_EVENT_CLICKED){   /* a tap on the song sheet opens the artist's page; the queue takes a real pull up */
         if(LYR_ON) return;   /* in the lyrics view a tap does nothing here */
         if(!g_nmv && g_nartl && lv_obj_is_valid(g_nartl)) pulse(g_nartl, 40);
-        if(!g_nmv && A && A->open_artist && D && D->now >= 0){ const char *an = D->songs[D->now].artist; for(int i = 0; i < D->n_artists; i++) if(an && D->artists[i].name && !strcmp(D->artists[i].name, an)){ A->open_artist(i); break; } }
+        if(!g_nmv && A && A->open_artist && D && D->now >= 0){ int ai_ = art_for_credit(D->songs[D->now].artist); if(ai_ >= 0) A->open_artist(ai_); }
     }
 }
 static void cbtn(lv_obj_t *p, float x, float y, float d, uint32_t bg, int opa, const char *ic, int px, float ix, float iy, uint32_t icol, lv_event_cb_t cb){
@@ -3867,7 +3886,7 @@ static int g_alb = -1; static lv_obj_t *g_alroot, *g_alveil;
 static void alveil_del(lv_event_t *e){ if(g_alveil == lv_event_get_target(e)) g_alveil = NULL; }
 static void artist_of_album(int ai){
     if(!D || ai < 0 || ai >= D->n_albums || !A || !A->open_artist) return;
-    for(int i = 0; i < D->n_artists; i++) if(!strcmp(D->artists[i].name, D->albums[ai].artist)){ A->open_artist(i); return; }
+    { int ai_ = art_for_credit(D->albums[ai].artist); if(ai_ >= 0){ A->open_artist(ai_); return; } }
 }
 static void alb_play(lv_event_t *e){ (void)e; if(A && A->play_album && g_alb >= 0) A->play_album(g_alb, 0); }
 static void alb_shuf(lv_event_t *e){ (void)e; if(A && A->play_album && g_alb >= 0){ A->play_album(g_alb, 1); u2_toast(tr("Shuffling")); } }
@@ -3916,7 +3935,7 @@ static int artist_collage(lv_obj_t *p, int ri, int kind, float x, float y, float
     if(!D || ri < 0 || ri >= D->n_artists) return 0;
     const u2_artist *a = &D->artists[ri]; if(a->g && strstr(a->g, "/artist_wiki/")) return 0;   /* a real picture wins */
     const char *cv[4]; int n = 0;
-    for(int j = 0; j < D->n_albums && n < 4; j++){ const u2_album *al = &D->albums[j]; if(al->artist && !strcmp(al->artist, a->name) && al->g) cv[n++] = al->g; }
+    alb_prep(a); for(int j = 0; j < D->n_albums && n < 4; j++){ const u2_album *al = &D->albums[j]; if(alb_of(j) && al->g) cv[n++] = al->g; }
     if(n < 2) return 0;
     for(int k = 0; k < 4; k++){ int c = n == 2 ? ((k / 2) + (k % 2)) % 2 : n == 3 ? k % 3 : k; ART_K(kind, p, cv[c], x + (k % 2) * w / 2, y + (k / 2) * h / 2, w / 2, h / 2, k == 0 ? rad : 0); }
     return 1;
@@ -4076,7 +4095,7 @@ void u2_artist_create(lv_obj_t *root, int ri){
     lv_obj_add_flag(strip, LV_OBJ_FLAG_CLICKABLE); lv_obj_clear_flag(strip, LV_OBJ_FLAG_SCROLL_MOMENTUM); lv_obj_clear_flag(strip, LV_OBJ_FLAG_SCROLL_CHAIN_HOR);
     lv_obj_add_event_cb(strip, ap_page_ev, LV_EVENT_ALL, NULL);
     static int top[48]; int nt = 0;   /* every song of the artist, A to Z (the strip pages through them three at a time) */
-    for(int i = 0; i < D->n_songs && nt < 48; i++){ const u2_song *sg = &D->songs[i]; if(!sg->artist || strcmp(sg->artist, a->name)) continue; top[nt++] = i; }
+    for(int i = 0; i < D->n_songs && nt < 48; i++){ const u2_song *sg = &D->songs[i]; if(!sg->artist || !cr_has(sg->artist, a->name)) continue; top[nt++] = i; }
     qsort(top, nt, sizeof top[0], song_cmp);
     for(k = 0; k < nt; k++){
         int i = top[k]; const u2_song *sg = &D->songs[i];
@@ -4101,12 +4120,12 @@ void u2_artist_create(lv_obj_t *root, int ri){
         lv_obj_add_event_cb(strip, ap_pg, LV_EVENT_SCROLL, NULL); ap_pg(NULL);
     }
     int na = 0;
-    for(int j = 0; j < D->n_albums; j++){ if(!D->albums[j].artist || strcmp(D->albums[j].artist, a->name)) continue; na++; }
+    alb_prep(a); for(int j = 0; j < D->n_albums; j++){ if(!alb_of(j)) continue; na++; }
     if(na) ap_header(sc, tr("Albums"), ay, ap_open_albums);
     int ak = 0;   /* the artist's albums: a grid of just the cover art, AG_COLS across, with a small gap and a margin at each side */
     float tw = (500.0f - 2 * AG_SIDE - (AG_COLS - 1) * AG_GAP) / AG_COLS;
     for(int j = 0; j < D->n_albums; j++){
-        const u2_album *al = &D->albums[j]; if(!al->artist || strcmp(al->artist, a->name)) continue;
+        const u2_album *al = &D->albums[j]; if(!alb_of(j)) continue;
         float gx0 = AG_SIDE;
         lv_obj_t *tile = R_(sc, gx0 + (ak % AG_COLS) * (tw + AG_GAP), ay + 30 + (ak / AG_COLS) * (tw + AG_GAP), tw, tw, 0, 0, LV_OPA_TRANSP);
         ART_K(AK_ALBUM, tile, al->g, 0, 0, tw, tw, 0);
@@ -4141,7 +4160,7 @@ void u2_alist_create(lv_obj_t *root, int ri, int kind){
     if(kind == 0){
         static int idx[400];
         for(int i = 0; i < D->n_songs && n < 400; i++){
-            const u2_song *sg = &D->songs[i]; if(!sg->artist || strcmp(sg->artist, a->name)) continue;
+            const u2_song *sg = &D->songs[i]; if(!sg->artist || !cr_has(sg->artist, a->name)) continue;
             idx[n++] = i;
         }
         qsort(idx, n, sizeof idx[0], song_cmp);
@@ -4156,8 +4175,9 @@ void u2_alist_create(lv_obj_t *root, int ri, int kind){
             hit(row, song_tap, (void *)(intptr_t)idx[k]); swipe_attach(row, SW_SONG, idx[k]);
         }
     } else {
+        alb_prep(a);
         for(int j = 0; j < D->n_albums; j++){
-            const u2_album *al = &D->albums[j]; if(!al->artist || strcmp(al->artist, a->name)) continue;
+            const u2_album *al = &D->albums[j]; if(!alb_of(j)) continue;
             lv_obj_t *row = R_(sc, 64, n * SL_H, 372, 64, 3, 0, LV_OPA_TRANSP);
             ART_K(AK_ALBUM, row, al->g, 12, 5, 54, 54, 8);
             R_(row, 80, 63, 292, 1, 0, 0xffffff, 20);

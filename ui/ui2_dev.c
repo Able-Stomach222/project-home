@@ -14,6 +14,7 @@
 #include "sdio.h"
 #include "screens.h"
 #include "musicdb.h"
+#include "credits.h"
 #include "ipc.h"
 #include "power.h"
 #include "config.h"
@@ -720,7 +721,7 @@ static int album_ids(int ai, int *ids, int cap){
     int n = 0;
     if(ai < 0){   /* an artist: every song of theirs, A to Z (the order the artist page lists them) */
         static int ix[HUB_SNG];
-        for(int i = 0; i < DATA.n_songs && n < cap; i++) if(-ai - 1 < DATA.n_artists && !strcmp(SNG[i].artist, DATA.artists[-ai - 1].name)) ix[n++] = i;
+        for(int i = 0; i < DATA.n_songs && n < cap; i++) if(-ai - 1 < DATA.n_artists && cr_has(SNG[i].artist, DATA.artists[-ai - 1].name)) ix[n++] = i;
         qsort(ix, n, sizeof ix[0], alb_icmp);
         for(int k = 0; k < n; k++) ids[k] = sng_id[ix[k]];
         return n;

@@ -2,6 +2,7 @@
 /* Copyright (C) 2026 diskOS contributors */
 #include "sdio.h"
 #include "musicdb.h"
+#include "credits.h"
 #include "sqlite3.h"
 #define JSMN_HEADER      /* declarations only; the implementation lives in ipc.c */
 #include "jsmn.h"
@@ -1056,21 +1057,7 @@ int mdb_subtrack_plan(const char *const *paths, int npaths, mdb_plan_t *plan){
 
 
 int mdb_split_artists(const char *raw, char toks[][MDB_STR], int cap){
-    int n = 0;
-    char buf[MDB_STR]; snprintf(buf, MDB_STR, "%s", raw);
-    /* split on ',' and ';' */
-    char *p = buf, *start = buf;
-    while(n < cap){
-        if(*p==',' || *p==';' || *p==0){
-            char c = *p; *p = 0;
-            char tok[MDB_STR]; snprintf(tok, MDB_STR, "%s", start); trim(tok);
-            if(tok[0]) snprintf(toks[n++], MDB_STR, "%s", tok);
-            if(c==0) break;
-            start = p+1;
-        }
-        p++;
-    }
-    return n;
+    return cr_split(raw, &toks[0][0], cap, MDB_STR);   /* credits.h: ';' and feat./ft. words; never a comma */
 }
 
 
@@ -1250,11 +1237,11 @@ int mdb_artists(char names[][MDB_STR], int cap){
     if(g_cart_n < 0){                                        /* build once, then cache */
         /* Build into a temp sized to the EXACT token count (not the caller's cap), so a
          * collab-heavy library can't truncate before dedup. Count every credit (separators
-         * on ',' / ';', +1) with NO per-song cap, and split each song's artists straight into
+         * on ';' / feat. words) with NO per-song cap, and split each song's artists straight into
          * the buffer - a song crediting more than a handful of artists keeps all of them. */
         long maxtok = 0;
         for(int i=0;i<g_n;i++){
-            int c=1; for(const char *p=g_songs[i].artist; *p; p++) if(*p==','||*p==';') c++;
+            int c=cr_split(g_songs[i].artist, NULL, 1<<20, MDB_STR); if(c<1) c=1;
             maxtok += c;
         }
         char (*buf)[MDB_STR] = malloc((size_t)(maxtok>0?maxtok:1) * MDB_STR);
@@ -1426,21 +1413,16 @@ int mdb_album_songs(const char *album, const mdb_song_t **out, int cap){
     return n;
 }
 
-/* True if `artist` is one of the ',' / ';'-separated credits in `raw` (case-insensitive, trimmed).
+/* True if `artist` is one of the credits in `raw` (credits.h rule; case-insensitive, trimmed).
  * No token-count cap, so a song crediting many artists matches under EACH of them - the artist
  * list and the artist's song list agree. */
 static int artist_credited(const char *raw, const char *artist){
-    size_t alen = strlen(artist);
-    for(const char *s = raw; *s; ){
-        while(*s==' '||*s=='\t') s++;                       /* skip leading space */
-        const char *start = s;
-        while(*s && *s!=',' && *s!=';') s++;                /* token = [start, end) */
-        const char *end = s;
-        while(end>start && (end[-1]==' '||end[-1]=='\t'||end[-1]=='\r'||end[-1]=='\n')) end--;   /* trim trailing, matching trim() */
-        if((size_t)(end-start)==alen && alen && strncasecmp(start, artist, alen)==0) return 1;
-        if(*s) s++;                                         /* step past the separator */
-    }
-    return 0;
+    if(!artist || !artist[0]) return 0;
+    int n = cr_split(raw, NULL, 1<<20, MDB_STR); if(n <= 0) return 0;
+    char (*t)[MDB_STR] = malloc((size_t)n * MDB_STR); if(!t) return 0;
+    cr_split(raw, &t[0][0], n, MDB_STR);
+    int hit = 0; for(int i = 0; i < n && !hit; i++) hit = !strcasecmp(t[i], artist);
+    free(t); return hit;
 }
 
 int mdb_artist_songs(const char *artist, const mdb_song_t **out, int cap){

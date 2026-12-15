@@ -32,6 +32,7 @@
 #include <unistd.h>   /* usleep (used before the later include) */
 #include <dirent.h>
 #include <errno.h>
+#include "credits.h"
 #include "audiodur.h"   /* exact song lengths for SONG.DURATION (header-authoritative only) */
 #include <limits.h>
 #include <pthread.h>
@@ -402,6 +403,14 @@ static void id3v1_read(FILE *f, char *title,char *artist,char *album, int *rerr)
 
 static uint32_t le32(const unsigned char *p){ return (uint32_t)p[0]|((uint32_t)p[1]<<8)|((uint32_t)p[2]<<16)|((uint32_t)p[3]<<24); }
 
+/* A tag that repeats ARTIST (the standard way to credit several artists in FLAC / Ogg) becomes "A; B": the first value fills the field, each
+ * further value is appended (skipped if already credited, or if it would not fit). credits.h then reads "; " as the separator. */
+static void artist_more(char *dst, const char *v){
+    if(!v[0] || cr_has(dst, v)) return;
+    size_t a = strlen(dst), b = strlen(v);
+    if(a + 2 + b >= TAGLEN) return;
+    memcpy(dst + a, "; ", 2); memcpy(dst + a + 2, v, b + 1);
+}
 /* A Vorbis comment body (vendor length + vendor + count + "KEY=value" items, little-endian lengths), as in a FLAC
  * VORBIS_COMMENT block and an Ogg Vorbis comment packet after its 7-byte "\x03vorbis" id. Fills only empty fields. */
 static int comments_with_provenance(const unsigned char *b, uint32_t len, char *title,char *artist,char *album,char *genre,
@@ -434,7 +443,7 @@ static int comments_with_provenance(const unsigned char *b, uint32_t len, char *
                     if(title_tag) *title_tag=1;
                     if(!title[0]) snprintf(title, TAGLEN,"%s",v);
                 }
-                else if(!strcasecmp(k,"ARTIST") && !artist[0]) snprintf(artist,TAGLEN,"%s",v);
+                else if(!strcasecmp(k,"ARTIST")){ if(!artist[0]) snprintf(artist,TAGLEN,"%s",v); else artist_more(artist,v); }
                 else if(!strcasecmp(k,"ALBUM")  && !album[0])  snprintf(album, TAGLEN,"%s",v);
                 else if(!strcasecmp(k,"GENRE")  && !genre[0])  snprintf(genre, TAGLEN,"%s",v);
                 else if(!strcasecmp(k,"TRACKNUMBER") && !*track) *track = tag_int(v);
@@ -465,7 +474,7 @@ static int flac_take(char *kv, char *title,char *artist,char *album,char *genre,
     char *eq=strchr(kv,'='); if(!eq) return 0;
     *eq=0; const char *k=kv, *v=eq+1;
     if     (!strcasecmp(k,"TITLE")  && !title[0])  snprintf(title, TAGLEN,"%s",v);
-    else if(!strcasecmp(k,"ARTIST") && !artist[0]) snprintf(artist,TAGLEN,"%s",v);
+    else if(!strcasecmp(k,"ARTIST")){ if(!artist[0]) snprintf(artist,TAGLEN,"%s",v); else artist_more(artist,v); }
     else if(!strcasecmp(k,"ALBUM")  && !album[0])  snprintf(album, TAGLEN,"%s",v);
     else if(!strcasecmp(k,"GENRE")  && !genre[0])  snprintf(genre, TAGLEN,"%s",v);
     else if(!strcasecmp(k,"TRACKNUMBER") && !*track) *track = tag_int(v);
