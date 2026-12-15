@@ -289,6 +289,9 @@ static void transition(int from, int to, int dir)
     ui_np_title_scroll(ui_screen_backlight_on());
 }
 
+static uint32_t s_arrived_ms;
+uint32_t screen_since_arrival_ms(void){ return lv_tick_elaps(s_arrived_ms); }   /* ms since the current screen was entered */
+
 void screen_show(int which)
 {
     if (which < 0 || which >= SCR_COUNT) return;
@@ -304,6 +307,7 @@ void screen_show(int which)
         s_stack[s_sp++] = s_current;
     }
     s_current = which;
+    if(which != from) s_arrived_ms = lv_tick_get();
     if(which == SCR_HOME || which == SCR_U2HUB || which == SCR_U2NOW || which == SCR_U2GENRES || which == SCR_U2USB || which == SCR_U2THEMES) u2dev_refresh(which);
     if(which == SCR_HOME && !u2dev_enabled()) homewheel_refresh();
     switch(which){   /* the cover-colour background on the list/menu screens (not Home / Now Playing / savers / Debug) */

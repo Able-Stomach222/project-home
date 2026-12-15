@@ -5296,8 +5296,11 @@ int main(int argc, char **argv){
                             else       screen_back();
                         }
                     } else if(cur==SCR_U2NOW){
-                        /* ui2 Now Playing: a swipe in from the left edge returns to the main menu itself, not to whichever Music tab it was opened from */
-                        if(horiz && dx>0 && adx>=g_swipe_thresh && (dt<700 || slow) && sx < back_zone()) screen_home();
+                        /* ui2 Now Playing: a swipe in from the left edge returns to the main menu, unless it comes within 1.3 seconds of arriving (then back to where you were) */
+                        if(horiz && dx>0 && adx>=g_swipe_thresh && (dt<700 || slow) && sx < back_zone()){
+                            /* swiped away within 1.3 seconds of arriving: go back to where you were; later than that: the main menu */
+                            if(screen_since_arrival_ms() <= 1300) screen_back(); else screen_home();
+                        }
                     } else if(cur==SCR_HOME && !u2dev_enabled() && horiz && dx<0 && adx>=g_swipe_thresh && dt<700){   /* the stock home's Apps panel; with project HØME on, the Menu's own Apps row opens it, not a left swipe */
                         apps_reload();
                         screen_show(SCR_APPS);    /* slide in the Apps panel */

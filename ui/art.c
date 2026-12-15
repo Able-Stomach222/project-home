@@ -268,9 +268,11 @@ cleanup:
     return ret;
 }
 
+#include "artlimit.h"
 static int art_run_pipeline(const char *input, const char *cover_bmp,
                     const char *thumb_bmp, const char *backdrop_bmp, int cancellable, unsigned gen0,
                     int64_t deadline_ms){
+    if(art_oversize(input)) return 1;   /* picture over 2500 px a side: not decoded (nonzero = no art from this source) */
     return art_run_helper(input, NULL, cover_bmp, thumb_bmp, backdrop_bmp, cancellable, gen0, deadline_ms);
 }
 

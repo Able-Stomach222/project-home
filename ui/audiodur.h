@@ -62,7 +62,7 @@ static unsigned ad_crc8(const unsigned char *p, int n){
     unsigned c = 0; while(n--){ c ^= *p++; for(int i = 0; i < 8; i++) c = (c & 0x80) ? ((c << 1) ^ 0x07) & 0xff : (c << 1) & 0xff; }
     return c;
 }
-static long long ad_flac_tail(FILE *f, off_t fsz, off_t audio_start, const unsigned char *si, uint32_t rate){
+static long long ad_flac_tail_s(FILE *f, off_t fsz, off_t audio_start, const unsigned char *si, uint32_t rate, unsigned long long *ts_out){
     uint32_t maxbs = ((uint32_t)si[2] << 8) | si[3];
     unsigned chan = ((si[12] >> 1) & 7) + 1, bps = (((si[12] & 1) << 4) | (si[13] >> 4)) + 1;
     const off_t WIN = 512 * 1024;
@@ -111,13 +111,28 @@ static long long ad_flac_tail(FILE *f, off_t fsz, off_t audio_start, const unsig
             if(ad_crc8(buf + i, (int)(q - i)) != buf[q]) continue;
             unsigned long long total_samples = variable ? num + bs : num * (unsigned long long)(maxbs ? maxbs : bs) + bs;
             if(total_samples == 0 || total_samples > (unsigned long long)rate * 86400ULL) continue;   /* longer than a day: not real */
-            res = ad_muldiv(total_samples, 1000ULL, rate);
+            res = ad_muldiv(total_samples, 1000ULL, rate); if(ts_out) *ts_out = total_samples;
         }
     }
     free(buf);
     return res;
 }
 
+static long long ad_flac_tail(FILE *f, off_t fsz, off_t audio_start, const unsigned char *si, uint32_t rate){ return ad_flac_tail_s(f, fsz, audio_start, si, rate, NULL); }
+/* A FLAC whose STREAMINFO says "0 samples" but whose last frame gives the real count: returns 1 and the file offset of the 5 sample-count bytes
+ * (the low nibble of byte 13 and bytes 14-17 of STREAMINFO) plus the true count, so the header can be filled in. 0 if the file is fine or unsure. */
+static int ad_flac_repairable(FILE *f, off_t fsz, off_t *at, unsigned long long *ts){
+    off_t o = ad_skip_id3(f, fsz); unsigned char b[42];
+    if(!ad_read_at(f, o, b, 42) || memcmp(b, "fLaC", 4) != 0 || (b[4] & 0x7f) != 0) return 0;
+    if(((uint32_t)b[5]<<16 | (uint32_t)b[6]<<8 | b[7]) < 34) return 0;
+    const unsigned char *s = b + 8;
+    uint32_t rate = ((uint32_t)s[10]<<12) | ((uint32_t)s[11]<<4) | (s[12]>>4);
+    unsigned long long total = ((unsigned long long)(s[13] & 0x0f)<<32) | ad_be32(s + 14);
+    if(rate == 0 || total != 0) return 0;
+    unsigned long long t = 0;
+    if(ad_flac_tail_s(f, fsz, o, s, rate, &t) <= 0 || t == 0 || t >= (1ULL << 36)) return 0;
+    *at = o + 8 + 13; *ts = t; return 1;
+}
 static long long ad_flac(FILE *f, off_t fsz){
     off_t o = ad_skip_id3(f, fsz);
     unsigned char b[42];

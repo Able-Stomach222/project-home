@@ -34,6 +34,10 @@
 #include <errno.h>
 #include "credits.h"
 #include "audiodur.h"   /* exact song lengths for SONG.DURATION (header-authoritative only) */
+#include <string.h>
+#include "flacfix.h"
+int scanner_flac_repair_pass(void){ return flacfix_pass(); }
+int scanner_flac_repair_notice(void){ if(g_ff_seen > 0 && !g_ff_said){ g_ff_said = 1; return 1; } return 0; }   /* 1 once: files that cannot play without the repair were found */   /* UI tick: one waiting FLAC header per call */
 #include <limits.h>
 #include <pthread.h>
 #include <sys/stat.h>
@@ -1140,6 +1144,7 @@ static int tags_with_provenance(const char *path, const char *fname,
         }
         *dur_ms = audio_duration_ms_cancel(f, fname, scan_cancelled, NULL);   /* AFTER the ferror check: its clearerr can't hide a tag read error;
                                                   * negative = read/resource/work failure (store unknown for SONG) */
+        if(*dur_ms > 0 && has_ext(fname,".flac")) (void)flacfix_try(f, path);   /* a header that says 0 samples gets its real length written in */
         fclose(f);
         if(*dur_ms==AD_CANCELLED || scan_cancelled(NULL)) return AD_CANCELLED;
     }

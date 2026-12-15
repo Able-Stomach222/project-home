@@ -1181,11 +1181,11 @@ lv_obj_t *u2_island(lv_obj_t *parent, int with_np){
         lv_obj_t *blk = R_(parent, 130, 8, 240, 84, 0, 0, LV_OPA_TRANSP);   /* the band swallows touches so nothing underneath is tapped through it */
         lv_obj_add_flag(blk, LV_OBJ_FLAG_CLICKABLE); lv_obj_clear_flag(blk, LV_OBJ_FLAG_GESTURE_BUBBLE);
         lv_obj_add_event_cb(blk, isl_lp, LV_EVENT_LONG_PRESSED, (void *)(intptr_t)g_isl_menu);
-        lv_obj_t *np = rot_item(parent, -19.0f, 52, 52);   /* concentric with the band's rounded left end (the arc starts at -22 deg), so the cover has an even rim all round */
+        lv_obj_t *np = rot_item(parent, -19.0f, 64, 64); lv_obj_add_flag(np, LV_OBJ_FLAG_OVERFLOW_VISIBLE);   /* the cover turns inside a box 6 css px roomier than itself on every side, so the turning picture is never cut at the box's edge */   /* concentric with the band's rounded left end (the arc starts at -22 deg), so the cover has an even rim all round */
         lv_obj_set_style_radius(np, LV_RADIUS_CIRCLE, 0); lv_obj_set_style_bg_color(np, C(K_LIGHT), 0); lv_obj_set_style_bg_opa(np, LV_OPA_TRANSP, 0);
-        if(D && D->now >= 0){ chrome_t *ci = chrome_add(g_isls, np); ci->art = ART_K(AK_SONG, np, D->songs[D->now].g, 0, 0, 52, 52, -1); isl_apply(ci->art); isl_start(); lv_obj_add_event_cb(np, inp_gone, LV_EVENT_DELETE, NULL); }   /* the playing cover, round */
-        else { R_(np, 0, 0, 52, 52, -1, 0x2a2b33, LV_OPA_COVER); IC_(np, "npb", 24, (52 - 24 / 0.72f) / 2, (52 - 24 / 0.72f) / 2, K_LIGHT); }   /* nothing playing: the cover's disc at the cover's size, with the menu's placeholder glyph in it */
-        hit(np, tap_np, NULL); lv_obj_set_ext_click_area(np, S(4));
+        if(D && D->now >= 0){ chrome_t *ci = chrome_add(g_isls, np); ci->art = ART_K(AK_SONG, np, D->songs[D->now].g, 6, 6, 52, 52, -1); isl_apply(ci->art); isl_start(); lv_obj_add_event_cb(np, inp_gone, LV_EVENT_DELETE, NULL); }   /* the playing cover, round */
+        else { R_(np, 6, 6, 52, 52, -1, 0x2a2b33, LV_OPA_COVER); IC_(np, "npb", 24, 6 + (52 - 24 / 0.72f) / 2, 6 + (52 - 24 / 0.72f) / 2, K_LIGHT); }   /* nothing playing: the cover's disc at the cover's size, with the menu's placeholder glyph in it */
+        hit(np, tap_np, NULL); lv_obj_set_ext_click_area(np, S(0));
     }
     lv_obj_t *ck = rot_item(parent, 0.4f, 90, 29);   /* the cover and the battery are mirrored now, so the clock sits on the axis */
     clk_reg(T_(ck, t, 21, 600, K_LIGHT, LV_OPA_COVER, 0, 0, 90, 29, LV_TEXT_ALIGN_CENTER));
@@ -1308,7 +1308,7 @@ void u2_chrome_sync(void){
     for(int i = 0; i < 8; i++){ chrome_t *c = &g_minis[i]; if(!c->p || !lv_obj_is_valid(c->p) || !c->tt) continue;
         lv_label_set_text(c->tt, s->title); if(c->art) lv_obj_delete(c->art); c->art = ART_K(AK_SONG, c->p, s->g, 8, 7, 44, 44, -1); lv_obj_move_to_index(c->art, 0); }
     for(int i = 0; i < 8; i++){ chrome_t *c = &g_isls[i]; if(!c->p || !lv_obj_is_valid(c->p)) continue;
-        if(c->art) lv_obj_delete(c->art); c->art = ART_K(AK_SONG, c->p, s->g, 0, 0, 52, 52, -1); isl_apply(c->art); }
+        if(c->art) lv_obj_delete(c->art); c->art = ART_K(AK_SONG, c->p, s->g, 6, 6, 52, 52, -1); isl_apply(c->art); }
 }
 static int g_tabpulse = -1;   /* the tab just tapped: its new pill pops when the page is rebuilt */
 static void tabs(lv_obj_t *root, int on, lv_event_cb_t cb){
@@ -2054,9 +2054,18 @@ static lv_obj_t *g_arroot;
 static void song_hold(lv_event_t *e){ lv_obj_t *t = lv_event_get_current_target(e); g_sgen = 0; for(lv_obj_t *q = t; q; q = lv_obj_get_parent(q)) if(q == g_arroot){ g_sgen = 1; break; } song_menu_open_in(lv_obj_get_screen(t), (int)(intptr_t)lv_event_get_user_data(e)); }
 static int g_sord[SL_MAX], g_sn; static lv_obj_t *g_srow[SL_MAX], *g_sart[SL_MAX];   /* g_sart: a row's real cover, made only once the row is on screen and the list is slow */ static lv_obj_t *g_ssc; static sb_t g_ssb; static fade_t g_sfd; static float g_sview = .5f;
 static int g_sdy = 302; static lv_obj_t *g_sdot[DOTS_MAX]; static lv_obj_t *g_sbar; static int g_snp, g_spage = -1;
+/* level of detail for the songs list: a row is a bare skeleton (one grey card with three bars, a handful of cheap shapes) while the list is flying or the real row is still queued,
+ * then the real row replaces it in place. Only rows near the window exist at all; nothing walks the whole list on a scroll. */
+static lv_obj_t *g_ssk[SL_MAX]; static int g_sblo = 1 << 30, g_sbhi = -1;
+static void ssk_kill(int k){ if(g_ssk[k]){ lv_obj_delete(g_ssk[k]); g_ssk[k] = NULL; } }
+static void ssk_make(int k){
+    if(g_ssk[k] || g_srow[k]) return;
+    lv_obj_t *c = R_(g_ssc, 64, SL_HH + k * SL_H, 372, 64, 3, 0, LV_OPA_TRANSP); g_ssk[k] = c; lv_obj_remove_flag(c, LV_OBJ_FLAG_CLICKABLE);
+    R_(c, 12, 5, 54, 54, 8, 0xffffff, 18); R_(c, 80, 11, 170 + (k * 37) % 70, 14, 7, 0xffffff, 22); R_(c, 80, 36, 90 + (k * 53) % 60, 11, 5, 0xffffff, 14);
+}
 static int song_cmp(const void *a, const void *b){ return strcasecmp(D->songs[*(const int *)a].title, D->songs[*(const int *)b].title); }
 static void srow_del(lv_event_t *e){ int k = (int)(intptr_t)lv_event_get_user_data(e); if(k >= 0 && k < SL_MAX && g_srow[k] == lv_event_get_target(e)){ g_srow[k] = NULL; g_sart[k] = NULL; } }
-static void ssc_del(lv_event_t *e){ if(g_ssc == lv_event_get_target(e)){ g_ssc = NULL; memset(g_sdot, 0, sizeof g_sdot); g_sbar = NULL; } }
+static void ssc_del(lv_event_t *e){ if(g_ssc == lv_event_get_target(e)){ g_ssc = NULL; memset(g_ssk, 0, sizeof g_ssk); g_sblo = 1 << 30; g_sbhi = -1; memset(g_sdot, 0, sizeof g_sdot); g_sbar = NULL; } }
 static uint32_t art_rgb(const char *g){   /* the colour a cover stands in as: its main colour, or a gradient's average */
     const char *sep = g ? strchr(g, 1) : NULL; u2_pal p;
     if(g && !sep) return avg_col(g);
@@ -2065,6 +2074,7 @@ static uint32_t art_rgb(const char *g){   /* the colour a cover stands in as: it
 }
 static void song_more(lv_event_t *e){ int i = (int)(intptr_t)lv_event_get_user_data(e); g_sgen = 0; song_menu_open(i); }
 static void srow_make(int k){
+    ssk_kill(k);
     lv_obj_t *sc = g_ssc; int si = g_sord[k]; const u2_song *sg = &D->songs[si]; float y = SL_HH + k * SL_H;
     lv_obj_t *row = R_(sc, 64, y, 372, 64, 3, D->now == si ? u2r()->surf : 0, D->now == si ? LV_OPA_COVER : LV_OPA_TRANSP);
     g_srow[k] = row; lv_obj_add_event_cb(row, srow_del, LV_EVENT_DELETE, (void *)(intptr_t)k);
@@ -2084,11 +2094,21 @@ static void ssc_sync(void){
     float sy = lv_obj_get_scroll_y(sc) / 0.72f;
     int k0 = (int)floorf((sy - SL_HH) / SL_H) - 2, k1 = k0 + (int)ceilf(374.f / SL_H) + 5;
     uint32_t t0 = lv_tick_get(); int made = 0, left = 0;
-    for(int k = 0; k < g_sn; k++){
+    static int last_sy0; int fast = abs((int)lv_obj_get_scroll_y(sc) - last_sy0) > 40; last_sy0 = (int)lv_obj_get_scroll_y(sc);   /* flying: skeletons only, real rows when it slows */
+    int lo = g_sblo < k0 - 4 ? g_sblo : k0 - 4, hi = g_sbhi > k1 + 4 ? g_sbhi : k1 + 4; if(lo < 0) lo = 0; if(hi >= g_sn) hi = g_sn - 1;
+    int nlo = 1 << 30, nhi = -1;
+    for(int k = lo; k <= hi; k++){
         int want = k >= k0 && k <= k1;
-        if(want && !g_srow[k]){ if(made < 4){ srow_make(k); made++; } else left++; }   /* at most 4 new rows per pass: a fast scroll spreads the building over frames */
-        else if(!want && g_srow[k] && (k < k0 - 3 || k > k1 + 3)){ lv_obj_delete(g_srow[k]); g_srow[k] = NULL; }
+        if(want && !g_srow[k]){
+            if(!fast && made < 4){ srow_make(k); made++; }
+            else { ssk_make(k); left++; }                  /* a skeleton now, the real row on a later pass */
+        } else if(!want && (k < k0 - 3 || k > k1 + 3)){
+            if(g_srow[k]){ lv_obj_delete(g_srow[k]); g_srow[k] = NULL; }
+            ssk_kill(k);
+        }
+        if(g_srow[k] || g_ssk[k]){ if(k < nlo) nlo = k; if(k > nhi) nhi = k; }
     }
+    g_sblo = nlo; g_sbhi = nhi;
     if(left){ lv_timer_t *tm = lv_timer_create(ssc_again, 16, NULL); lv_timer_set_repeat_count(tm, 1); }
     int total = (int)lv_obj_get_scroll_bottom(sc) + (int)lv_obj_get_scroll_y(sc); if(total < 1) total = 1;
     if(g_ssb.thm){ sb_set(&g_ssb, (float)lv_obj_get_scroll_y(sc) / total, g_sview);
@@ -2128,7 +2148,7 @@ static void songs_build(lv_obj_t *root){
     g_sn = D->n_songs < SL_MAX ? D->n_songs : SL_MAX;
     for(int k = 0; k < g_sn; k++) g_sord[k] = k;
     qsort(g_sord, g_sn, sizeof(int), song_cmp);
-    memset(g_srow, 0, sizeof g_srow); memset(g_dtile, 0, sizeof g_dtile); memset(g_sdot, 0, sizeof g_sdot); 
+    memset(g_srow, 0, sizeof g_srow); memset(g_ssk, 0, sizeof g_ssk); g_sblo = 1 << 30; g_sbhi = -1; memset(g_dtile, 0, sizeof g_dtile); memset(g_sdot, 0, sizeof g_sdot); 
     lv_obj_t *sc = scroller(root, 76, 370, LV_DIR_VER); g_ssc = sc; g_spage = -1; g_sbar = NULL; fade_make(root, &g_sfd, u2r()->bg); g_sfd.top = 76;
     T_(sc, tr("Speed Dial"), 30, 700, K_LIGHT, LV_OPA_COVER, 86, 5, 330, 40, LV_TEXT_ALIGN_LEFT);   /* the title scrolls away with the dial and the songs */
     lv_obj_add_event_cb(sc, ssc_del, LV_EVENT_DELETE, NULL);
@@ -2180,6 +2200,7 @@ static void hub_build(void){
         g_ft = T_(root, "", 46, 700, K_LIGHT, LV_OPA_COVER, 50, 363, 400, 62, LV_TEXT_ALIGN_CENTER);
         g_fa = T_(root, "", 26, 500, K_MUTE, LV_OPA_COVER, 50, 437, 400, 26, LV_TEXT_ALIGN_CENTER);
         if(g_fd.v > D->n_albums) g_fd.v = D->n_albums;
+        g_fd.v = roundf(g_fd.v); g_fd.moved = 0; mouse_release(M_FLOW, &g_fd);   /* leaving mid-scroll must not freeze the carousel between two covers: it always opens settled on one */
         flow_layout();
         lv_obj_add_flag(root, LV_OBJ_FLAG_CLICKABLE);
         lv_obj_clear_flag(root, LV_OBJ_FLAG_GESTURE_BUBBLE);
@@ -2576,6 +2597,7 @@ static void lyr_squiggle_make(void){
     const float W = S(110), A = S(8);   /* two humps, thick */
     for(int i = 0; i < 28; i++){ g_sqp[i].x = (lv_value_precise_t)(i * W / 27); g_sqp[i].y = (lv_value_precise_t)(A + A * sinf(i * (4.f * 3.14159265f / 27.f))); }
     g_nsq = lv_line_create(g_nclip); lv_line_set_points(g_nsq, g_sqp, 28);
+    lv_obj_set_style_opa_layered(g_nsq, 250, 0);   /* one picture, blended once: no overlapping dots at the joints while it fades */
     lv_obj_set_style_line_width(g_nsq, S(6), 0); lv_obj_set_style_line_color(g_nsq, C(K_LIGHT), 0); lv_obj_set_style_line_rounded(g_nsq, true, 0);
     lv_obj_set_pos(g_nsq, S(128) - (int)(W / 2), S(68) - (int)A); lv_obj_remove_flag(g_nsq, LV_OBJ_FLAG_CLICKABLE);   /* the island's own middle (clip origin = the island's top-left) */
     ils_apply();
@@ -2642,6 +2664,7 @@ static void lyl_ph_clear(lyl_t *L){
 }
 static void lyl_placeholder(lyl_t *L){   /* three wavy lines breathing, while the lyrics are being looked for */
     L->ph = lv_obj_create(L->sc); lv_obj_remove_style_all(L->ph); lv_obj_set_size(L->ph, L->w, L->vh); lv_obj_set_pos(L->ph, 0, 0); lv_obj_clear_flag(L->ph, LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_style_opa_layered(L->ph, 250, 0);   /* the three waves are rendered together as ONE picture, then blended, so where their rounded segments overlap nothing shows through while they fade */
     static const float wf[3] = { .55f, .78f, .42f }; int gap = L->big ? S(46) : S(26);
     for(int j = 0; j < 3; j++){
         float W = L->w * wf[j], A = L->big ? S(6) : S(4);

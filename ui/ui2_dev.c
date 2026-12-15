@@ -32,9 +32,9 @@ int u2dev_enabled(void){ static int v = -1; if(v < 0){ v = access("/usr/data/ui2
 
 /* Device adapter for ui2: reads the library / player state into u2_data and maps the widgets' actions onto the
  * existing firmware (screens, transport, the old library drill-downs). */
-#define HUB_ALB 60
-#define HUB_ART 80
-#define HUB_SNG 400
+#define HUB_ALB 600
+#define HUB_ART 600
+#define HUB_SNG 4096   /* the songs the screens hold: raised from 400 (a 2,000-song library showed only its first 400); each costs ~0.9 KB, touched only for songs that exist */
 static char  alb_name[HUB_ALB][MDB_STR], alb_art[HUB_ALB][MDB_STR];
 static int   alb_cnt[HUB_ALB], alb_dur[HUB_ALB];   /* alb_dur: an album's total length in seconds, from the whole library */
 static char  alb_g[HUB_ALB + 1][360];
@@ -677,6 +677,7 @@ static void br_pump(void){
             }
         }
     }
+    { extern int scanner_flac_repair_pass(void); static uint32_t lfr; uint32_t nfr = lv_tick_get(); if(nfr - lfr >= 3000){ lfr = nfr; (void)scanner_flac_repair_pass(); { extern int scanner_flac_repair_notice(void); if(ui_screen_backlight_on() && scanner_flac_repair_notice()) u2_toast_pub("FLACs missing length: Settings > Library > Repair FLAC"); } } }   /* FLAC headers that wait for a lit panel and a charged battery: one every 3 s */
     q_player p; br_player(&p);
     { extern int ipc_player_mode(void); static int lpm = -2; int pm = ipc_player_mode(); if(pm != lpm){ fprintf(stderr, "u2mode: player work mode now %d (8 = Local, 10 = AirPlay, -1 = none seen) source_mode=%d\n", pm, ui_get_source_mode()); fflush(stderr); lpm = pm; } }
     if(lastp.have && !p.have){ fprintf(stderr, "u2end pos=%ld dur=%ld pcm=%d cur=%d n=%d\n", lastp.pos_ms, lastp.dur_ms, ui_local_pcm_running(), BR.cur, BR.n); fflush(stderr); }
@@ -777,6 +778,13 @@ static const char *alb_genre_of(int i){ int ai = SNG[i].ai; return ai >= 0 && ai
  * It reads the WHOLE library (mdb_song), not the first HUB_SNG songs the screens hold: a playing song past that cap used to lose its artist, and artist mode turned into random. */
 static const mdb_song_t *ap_song(int id){ int N = mdb_song_count(); for(int i = 0; id > 0 && i < N; i++){ const mdb_song_t *s = mdb_song(i); if(s && s->id == id) return s; } return NULL; }
 #define APC 120
+/* two songs share an artist when ANY credit of the first is a credit of the second ("A; B" shares with "A" and with "B"); same rule as the artist pages */
+static int ap_share(const char *a, const char *b){
+    if(!a[0] || !b[0]) return 0;
+    char tk[8][MDB_STR]; int n = cr_split(a, &tk[0][0], 8, MDB_STR); if(n > 8) n = 8;
+    for(int i = 0; i < n; i++) if(tk[i][0] && cr_has(b, tk[i])) return 1;
+    return 0;
+}
 static int ap_pick(int cur, const int *have, int nh){
     int N = mdb_song_count(); if(N <= 0) return 0;
     const mdb_song_t *c = ap_song(cur); int m = AP_MODE, relax = 0;   /* relax: artist mode may repeat that artist's songs before it ever leaves the artist */
@@ -786,7 +794,7 @@ static int ap_pick(int cur, const int *have, int nh){
         for(int i = 0; i < N; i++){
             const mdb_song_t *s = mdb_song(i); if(!s || s->id <= 0 || s->id == cur) continue;
             int k = 2;
-            if(c){ int sa = (c->artist[0] && !strcmp(s->artist, c->artist)) || (c->artist_group[0] && !strcmp(s->artist_group, c->artist_group)), sg = c->genre[0] && !strcmp(s->genre, c->genre);
+            if(c){ int sa = ap_share(c->artist, s->artist) || (c->artist_group[0] && !strcmp(s->artist_group, c->artist_group)), sg = c->genre[0] && !strcmp(s->genre, c->genre);
                 if(m == 0) k = sa ? 0 : sg ? 1 : 2; else if(m == 2){ if(!sa) continue; } }
             seen[k]++;
             if(kept[k] < APC) cl[k][kept[k]++] = s->id; else { int j = rand() % seen[k]; if(j < APC) cl[k][j] = s->id; }

@@ -800,6 +800,8 @@ static const setting_t TABLE[] = {
     { "Library", "Artwork and lyrics", "Online Lyrics", ST_TOGGLE, "online_lyrics", 0,1,1, NULL, 0, NULL, NULL, 1 },
     { "Library", "Maintenance", "Tag Encoding", ST_CYCLER, "old_tags", 0,0,0, OPT_OLDTAGS, 3, NULL, apply_old_tags, OLD_TAGS_AUTO,
       "Text encoding of old tags" },
+    { "Library", "Maintenance", "Repair FLAC Files", ST_TOGGLE, "flac_repair", 0,1,1, NULL, 0, NULL, NULL, 0,
+      "Changes your files, back up first" },
     { "Library", "Maintenance", "Rescan Library", ST_ACTION, NULL, 0,0,0, NULL,0, "Scan", apply_rescan, 0 },
     { "Library", "Maintenance", "Import Playlists", ST_ACTION, NULL, 0,0,0, NULL,0, "Import", apply_import_m3u, 0 },
     /* ---- Controls ---- */

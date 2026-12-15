@@ -11,6 +11,7 @@ void screen_show(int which);
 /* Return to the nearest visit in history, or open normally if it is absent. */
 void screen_return_to(int which);
 void screen_back(void);
+uint32_t screen_since_arrival_ms(void);
 /* Home swipe: close every screen above Home at once (Library reopens at its top); 0 = refused or already Home */
 int  screen_home(void);
 /* A swipe up that STARTS at or below this row (the bottom 40 px of the 360 px glass) is the Home swipe. Now Playing's
