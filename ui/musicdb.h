@@ -46,6 +46,7 @@ typedef struct {
  * reloads. Returns song count. */
 int mdb_load(void);
 int mdb_refresh_external(void); /* requested UI-thread check; 1 if catalogue changed */
+unsigned mdb_serial(void);   /* bumps whenever the catalogue is replaced by a different one */
 int mdb_catalog_changed(void); /* last successful replacement changed catalogue */
 int mdb_load_failed(void);   /* 1 if the last mdb_load hit a DB error (BUSY/IOERR/OOM), not just empty */
 int mdb_library_needs_scan(void);   /* 1 = no song.db or a readable empty library: scan it (first boot) */

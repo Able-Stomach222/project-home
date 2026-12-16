@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 /* Copyright (C) 2026 diskOS contributors */
+#include <stdio.h>
 #include "screens.h"
 #include "ui2.h"
 #include "device_names_ui.h"
@@ -54,7 +55,7 @@ static const unsigned char s_figure[SCR_COUNT] = {
     [SCR_WIFI] = 28, [SCR_WIFI_INFO] = 29, [SCR_BT] = 30,
     [SCR_BT_INFO] = 31, [SCR_WORKMODE] = 32, [SCR_LASTFM] = 33,
     [SCR_DEBUG] = 34, [SCR_CASTPICK] = 40, [SCR_CUSTOM_PICKER] = 35, [SCR_CUSTOM_PAGE] = 36,
-    [SCR_CUSTOM_OVERLAYS] = 37, [SCR_CUSTOM_FONT] = 38, [SCR_CUSTOM_PREVIEW] = 39, [SCR_DEVICE_NAMES] = 41, [SCR_U2HUB] = 42, [SCR_U2NOW] = 43, [SCR_U2ALBUM] = 44, [SCR_U2ARTIST] = 45, [SCR_U2QUEUE] = 46, [SCR_U2DEBUG] = 47, [SCR_U2GENRES] = 48, [SCR_U2GENRE] = 49, [SCR_U2ALIST] = 52, [SCR_U2USB] = 50, [SCR_U2THEMES] = 51,
+    [SCR_CUSTOM_OVERLAYS] = 37, [SCR_CUSTOM_FONT] = 38, [SCR_CUSTOM_PREVIEW] = 39, [SCR_DEVICE_NAMES] = 41, [SCR_U2HUB] = 42, [SCR_U2NOW] = 43, [SCR_U2ALBUM] = 44, [SCR_U2ARTIST] = 45, [SCR_U2QUEUE] = 46, [SCR_U2DEBUG] = 47, [SCR_U2GENRES] = 48, [SCR_U2GENRE] = 49, [SCR_U2ALIST] = 52, [SCR_U2SET] = 53, [SCR_U2USB] = 50, [SCR_U2THEMES] = 51,
 };
 int screen_figure_number(int which){
     return which >= 0 && which < SCR_COUNT ? s_figure[which] : 0;
@@ -296,6 +297,7 @@ void screen_show(int which)
 {
     if (which < 0 || which >= SCR_COUNT) return;
     if (which == SCR_NOWPLAYING && u2dev_enabled()) which = SCR_U2NOW;   /* ui2 Now Playing; touch /usr/data/ui2_off to get the stock one */
+    uint32_t t_show = lv_tick_get();
     int from = s_current;
     if (which != s_current) {
         int cap = (int)(sizeof(s_stack)/sizeof(s_stack[0]));
@@ -308,7 +310,7 @@ void screen_show(int which)
     }
     s_current = which;
     if(which != from) s_arrived_ms = lv_tick_get();
-    if(which == SCR_HOME || which == SCR_U2HUB || which == SCR_U2NOW || which == SCR_U2GENRES || which == SCR_U2USB || which == SCR_U2THEMES) u2dev_refresh(which);
+    if(which == SCR_HOME || which == SCR_U2HUB || which == SCR_U2NOW || which == SCR_U2GENRES || which == SCR_U2USB || which == SCR_U2THEMES || which == SCR_U2SET) u2dev_refresh(which);
     if(which == SCR_HOME && !u2dev_enabled()) homewheel_refresh();
     switch(which){   /* the cover-colour background on the list/menu screens (not Home / Now Playing / savers / Debug) */
         case SCR_LIBRARY: case SCR_SEARCH: case SCR_PLPICK:
@@ -317,6 +319,7 @@ void screen_show(int which)
         default: break;
     }
     transition(from, which, +1);
+    fprintf(stderr, "screen_show %d took %u ms\n", which, (unsigned)(lv_tick_get() - t_show)); fflush(stderr);
 }
 
 /* Explicit returns (e.g. a queue selection) finish a detour rather than pushing
@@ -478,6 +481,7 @@ void screens_init(void)
     s_roots[SCR_U2ALIST] = screen_make_root(parent);
     s_roots[SCR_U2USB] = screen_make_root(parent);
     s_roots[SCR_U2THEMES] = screen_make_root(parent);
+    s_roots[SCR_U2SET] = screen_make_root(parent);
 
     /* depth scrim: a full-screen translucent-black overlay, created LAST so it sits above the
      * roots in sibling order; re-parented in z during a transition to dim the screen beneath the
@@ -502,6 +506,7 @@ void screens_init(void)
     u2_hub_create(s_roots[SCR_U2HUB], 0);
     u2_usb_create(s_roots[SCR_U2USB]);
     u2_themes_create(s_roots[SCR_U2THEMES]);
+    u2_set_create(s_roots[SCR_U2SET]);
     u2_now_create(s_roots[SCR_U2NOW]);
     u2dev_debug_create(s_roots[SCR_U2DEBUG]);
     u2dev_start_tick();

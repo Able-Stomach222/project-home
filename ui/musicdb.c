@@ -285,7 +285,7 @@ static int playlist_has_m3u_cols(sqlite3 *d){ return table_has_col(d, "CUSTOM_PL
 #define MDB_GROUP_CODE_EXPR "CASE WHEN NULLIF(ALBUM_ARTIST,'') IS NOT NULL AND ALBUM_ARTIST_CODE IS NOT NULL THEN ALBUM_ARTIST_CODE ELSE ARTIST_CODE END"
 
 static sqlite3_int64 g_catalog_version = -1;
-static int g_catalog_changed;
+static int g_catalog_changed; static unsigned g_serial;   /* counts every time the catalogue is replaced by a different one */
 static sqlite3_int64 mdb_data_version(void){
     sqlite3_stmt *st = NULL;
     sqlite3_int64 v = -1;
@@ -409,6 +409,7 @@ int mdb_load(void){
         g_catalog_paths = old_paths;
         free(g_songs); g_songs = old; g_n = n; g_cap = cap;
     } else {
+        g_serial++;
         groups_free();
         catalog_paths_free(old_paths, n);
         free(old);
@@ -418,6 +419,7 @@ int mdb_load(void){
     return g_n;
 }
 int mdb_catalog_changed(void){ return g_catalog_changed; }
+unsigned mdb_serial(void){ return g_serial; }
 static int mdb_check_external(void){
     sqlite3_int64 v = mdb_data_version();
     if(!g_load_err && v >= 0 && v == g_catalog_version) return 0;

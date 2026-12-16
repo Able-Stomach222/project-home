@@ -433,7 +433,11 @@ static void light_refresh(void){
 static void rebuild(int scr){ lv_obj_t *r = screen_get_root(scr); if(r) lv_obj_clean(r); }
 static int u32_cmp(const void *x, const void *y){ uint32_t a = *(const uint32_t *)x, b = *(const uint32_t *)y; return a < b ? -1 : a > b; }
 static void full_refresh(void){
-    int n = mdb_album_count(); if(n > HUB_ALB) n = HUB_ALB;
+    /* The albums / artists / songs tables below take seconds on a big library (every artist is matched against every song, every song's cover is looked up on the card).
+     * They only change when the catalogue does, so they are rebuilt then; entering Home / the hub again only redoes the cheap part (the play-count dial). */
+    static unsigned s_ser = ~0u; static int s_n, s_m, s_k; unsigned ser = mdb_serial(); int n, m, k; uint32_t t_fr = lv_tick_get();
+    int s_cached = 0; if(ser == s_ser && DATA.n_songs > 0){ s_cached = 1; n = s_n; m = s_m; k = s_k; goto dial; }
+    n = mdb_album_count(); if(n > HUB_ALB) n = HUB_ALB;
     n = n > 0 ? mdb_albums(alb_name, alb_art, alb_cnt, n) : 0; if(n > HUB_ALB) n = HUB_ALB;
     int reps[HUB_ALB]; memset(reps, 0, sizeof reps);
     int rn = n > 0 ? mdb_album_rep_ids(reps, HUB_ALB) : 0; (void)rn;
@@ -445,7 +449,7 @@ static void full_refresh(void){
     for(int i = 0, tot = mdb_song_count(); i < tot && n > 0; i++){ const mdb_song_t *s = mdb_song(i); if(!s || !s->album[0]) continue; for(int j = 0; j < n; j++) if(!strcmp(alb_name[j], s->album)){ alb_dur[j] += s->dur_ms / 1000; break; } }
     for(int i = 0; i < n; i++) ALB[i].dur_s = alb_dur[i];
     DATA.albums = ALB; DATA.n_albums = n;
-    int m = mdb_artist_count(); if(m > HUB_ART) m = HUB_ART;
+    m = mdb_artist_count(); if(m > HUB_ART) m = HUB_ART;
     m = m > 0 ? mdb_artists(art_name, m) : 0; if(m > HUB_ART) m = HUB_ART;
     for(int i = 0; i < m; i++){
         { char sp[300] = ""; art_lpic[i][0] = art_lban[i][0] = 0;   /* their own artist.jpg / banner.jpg, if the folder has them */
@@ -459,7 +463,7 @@ static void full_refresh(void){
     }
     DATA.artists = ART; DATA.n_artists = m;
     /* songs[]: the library in album order, so an album page can list its tracks; most-played ones get tiles on the dial */
-    int k = 0, total = mdb_song_count();
+    k = 0; int total = mdb_song_count();
     for(int i = 0; i < total && k < HUB_SNG; i++){
         const mdb_song_t *s = mdb_song(i); if(!s) continue;
         snprintf(sng_t[k], MDB_STR, "%s", s->title); snprintf(sng_a[k], MDB_STR, "%s", s->artist); snprintf(sng_al[k], MDB_STR, "%s", s->album);
@@ -496,6 +500,8 @@ static void full_refresh(void){
         free(hit); free(ah);
     }
     for(int i = 0; i < n; i++) ALB[i].n_songs = alb_cnt[i];
+    s_ser = ser; s_n = n; s_m = m; s_k = k;
+    dial: ;
     /* dial: eighteen tiles (three pages) of what is played most - songs by PLAY_STATS, topped up with the most recent - with an album tile after every fourth song */
     int nd = 0;
     {
@@ -527,11 +533,12 @@ static void full_refresh(void){
     for(int i = 0; i < gn; i++) gen_p[i] = gen_name[i];
     DATA.genres = gen_p; DATA.genre_counts = gen_cnt; DATA.n_genres = gn;
     light_refresh();
+    fprintf(stderr, "u2time full_refresh %u ms (%s)\n", (unsigned)(lv_tick_get() - t_fr), s_cached ? "cached" : "rebuilt"); fflush(stderr);
 }
 
 /* ---- actions ---------------------------------------------------------------------------------------------------- */
 static void a_menu(int i){
-    static const int scr[7] = { SCR_U2HUB, SCR_U2HUB, SCR_NOWPLAYING, SCR_U2USB, SCR_U2THEMES, SCR_SEARCH, SCR_SETTINGS };
+    static const int scr[7] = { SCR_U2HUB, SCR_U2HUB, SCR_NOWPLAYING, SCR_U2USB, SCR_U2THEMES, SCR_SEARCH, SCR_U2SET };
     if(i == -1){ screen_show(SCR_HOME); return; }   /* the menu itself (the wheel) */
     if(i < 0 || i > 6) return;
     if(i == 0){ u2_hub_reset(); u2_hub_set_tab(u2_hub_songs() ? 0 : u2_hub_tab()); }   /* Music keeps the Albums / Artists / Genres tab you left, never the Songs page */
@@ -663,6 +670,8 @@ static void qs_restore(void){
     q_load(&BR, ids, n, newcur, rep, shf);
     qs_hash_last = qs_hash(); fprintf(stderr, "u2queue restored n=%d cur=%d\n", BR.n, BR.cur); fflush(stderr);
 }
+static uint32_t br_uid(int i);
+static int br_cmd(int op, uint32_t uid, uint32_t anchor, int arg);
 static void br_pump(void){
     static int started; static uint32_t lcur; static int ln = -1; static uint32_t lgen = ~0u; static q_player lastp;
     if(!started){ started = 1; q_init(&BR); ap_load(); BR.autoplay = AP_ON != 0; qs_t0 = lv_tick_get(); }
@@ -707,9 +716,11 @@ static void br_pump(void){
         if(qs_dirty && lv_tick_get() - qs_dirty_t > 2000 && BR.zone == QZ_OPEN){ if(qs_save()) qs_dirty = 0; else qs_dirty_t = lv_tick_get(); }
     }
     { static unsigned le; if(BR.n_end != le){ le = BR.n_end; u2_toast_pub("End of queue"); fprintf(stderr, "u2queue end: next pressed with nothing left (Auto Play off)\n"); fflush(stderr); } }
+    { static uint32_t lt50; if(qs_restored && BR.cur > 50 && lv_tick_get() - lt50 > 300){ lt50 = lv_tick_get(); br_cmd(QC_REMOVE, br_uid(0), 0, 0); } }   /* history keeps the last 50 played songs: the 51st above the playing one leaves */
     ln = BR.n;
     if(BR.gen != lgen){ lgen = BR.gen; light_refresh(); u2_chrome_sync(); if(screen_current() == SCR_U2NOW) u2_now_refresh(); if(u2_queue_active()) u2_queue_refresh(); }
 }
+static int br_cmd(int op, uint32_t uid, uint32_t anchor, int arg);
 static int br_cmd(int op, uint32_t uid, uint32_t anchor, int arg){ fprintf(stderr, "u2cmd op=%d arg=%d\n", op, arg); fflush(stderr); q_cmd c = { op, uid, anchor, arg, 0 }; int ok = q_submit(&BR, c, lv_tick_get()); if(!ok){ fprintf(stderr, "u2queue command %d refused\n", op); fflush(stderr); } br_pump(); return ok; }
 static int br_many(int op, const int *ids, int n){ if(n > 200) n = 200; int ok = q_submit_many(&BR, op, ids, n, lv_tick_get()); br_pump(); return ok; }
 static uint32_t br_uid(int i){ return i >= 0 && i < BR.n ? BR.it[i].uid : 0; }
@@ -948,6 +959,7 @@ void u2dev_refresh(int which){
     else if(which == SCR_U2GENRES){ full_refresh(); rebuild(SCR_U2GENRES); u2_genres_create(screen_get_root(SCR_U2GENRES)); }
     else if(which == SCR_U2USB){ u2_usb_refresh(); }
     else if(which == SCR_U2THEMES){ u2_themes_refresh(); }
+    else if(which == SCR_U2SET){ u2_set_refresh(); }
 }
 static lv_timer_t *g_tick;
 /* every 250 ms: the player's state goes into the queue brain, which moves the cursor, hands over at a song's end, and tops the suggestions up */

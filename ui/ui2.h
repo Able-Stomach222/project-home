@@ -92,6 +92,7 @@ void u2_genre_create(lv_obj_t *root, int genre);
 void u2_alist_create(lv_obj_t *root, int artist, int kind);   /* kind 0 = the artist's songs, best first; 1 = their albums */
 void u2_usb_create(lv_obj_t *root);
 void u2_usb_refresh(void);
+void u2_set_create(lv_obj_t *root); void u2_set_refresh(void);   /* SCR_U2SET: our Settings page (diskOS settings, SSH, Battery, Power off, Restart) */
 void u2_themes_create(lv_obj_t *root);   /* SCR_U2THEMES: pick a theme folder from the card (5 s keep-or-revert) */
 void u2_themes_refresh(void);
 void u2_icons_use(const char *dir);   /* a theme's icon folder (<dir>/<name>_<px>.a8, same size as the built-in); NULL = the built-in set */

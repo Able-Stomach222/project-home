@@ -3180,7 +3180,7 @@ static int rim_release(void){
 /* ui2 screens that scroll or drag vertically themselves: no pull-down panel / swipe-up-Home from their edges */
 int u2_np_scrubbing(void); int u2_row_swiped(void); int u2_hub_albums(void); void u2_toast_pub(const char *msg); int u2_queue_active(void); void u2_queue_touch_begin(int sx, int sy); void u2_queue_touch_move(int dy, int adx, int ady, int dx); void u2_queue_touch_end(int dy, int dt);   /* ui2.c */
 static int back_zone(void){ return (screen_current() == SCR_U2HUB && u2_hub_albums()) ? 26 : BACK_START_MAX_X; }
-static int u2_vdrag_screen(int scr){ return scr == SCR_U2NOW || scr == SCR_U2QUEUE || scr == SCR_U2ALBUM || scr == SCR_U2ARTIST || scr == SCR_U2GENRE || scr == SCR_U2ALIST || scr == SCR_U2GENRES || scr == SCR_U2HUB || scr == SCR_U2USB || scr == SCR_U2THEMES; }   /* own vertical drags: no bottom-edge Home swipe */
+static int u2_vdrag_screen(int scr){ return scr == SCR_U2NOW || scr == SCR_U2QUEUE || scr == SCR_U2ALBUM || scr == SCR_U2ARTIST || scr == SCR_U2GENRE || scr == SCR_U2ALIST || scr == SCR_U2GENRES || scr == SCR_U2HUB || scr == SCR_U2USB || scr == SCR_U2THEMES || scr == SCR_U2SET; }   /* own vertical drags: no bottom-edge Home swipe */
 /* ---- swipe indicator: as an edge swipe (back / quick settings / home) is dragged, a big off-screen circle slides in as a growing crescent;
  * it brightens when the swipe is long enough to commit, and fades when the finger lifts ---------------------------------------------------- */
 static lv_obj_t *g_cres;

@@ -441,6 +441,13 @@ static void toast_del(lv_event_t *e){ if(g_toast == lv_event_get_target(e)) g_to
 void u2_toast_pub(const char *msg);
 static void toast_fade_exec(void *o, int32_t v){ lv_obj_set_style_opa(o, v, 0); }
 static void toast_fade_done(lv_anim_t *a){ lv_obj_delete(a->var); }
+static int mini_up(void);
+static void toast_pos_tick(lv_timer_t *t){   /* the pill rides just above the Now Playing island; with none up it sits where the island would be, and glides up when a song starts */
+    if(!g_toast || !lv_obj_is_valid(g_toast)){ lv_timer_delete(t); return; }
+    int big = lv_obj_get_height(g_toast) > S(60); if(big) return;
+    int want = S(mini_up() ? 340 : 407), cur = lv_obj_get_y(g_toast), d = want - cur; if(d == 0) return;
+    cur += d / 4 ? d / 4 : (d > 0 ? 1 : -1); lv_obj_set_y(g_toast, cur);
+}
 static void toast_show(const char *msg, int big){   /* big: a few lines that stay long enough to read (refusals name a file and a number) */
     if(g_toast){ lv_obj_delete(g_toast); g_toast = NULL; }
     int sh = 0;   /* a translated message can be longer than the pill: first a smaller size, then the tall card for a couple of lines (shorter stay than a refusal) */
@@ -449,7 +456,7 @@ static void toast_show(const char *msg, int big){   /* big: a few lines that sta
 #endif
     if(!big){ if(lv_text_get_width(msg, strlen(msg), FN(19, 600), 0) / 0.72f > 214){ sh = 1; if(lv_text_get_width(msg, strlen(msg), FN(15, 600), 0) / 0.72f > 214){ big = 1; sh = 2; } } }
     lv_obj_t *top = lv_layer_top(); if(!top) return;
-    lv_obj_t *p = big ? R_(top, 60, 236, 240, 76, 14, 0x000000, 215) : R_(top, 135, 330, 230, 44, -1, 0x000000, 170); g_toast = p; skin_box(p, big ? "toast_big" : "toast");
+    lv_obj_t *p = big ? R_(top, 60, 236, 240, 76, 14, 0x000000, 215) : R_(top, 135, mini_up() ? 340 : 407, 230, 44, -1, 0x000000, 170); g_toast = p; if(!big) lv_timer_create(toast_pos_tick, 16, NULL); skin_box(p, big ? "toast_big" : "toast");
     lv_obj_add_event_cb(p, toast_del, LV_EVENT_DELETE, NULL);
     lv_obj_remove_flag(p, LV_OBJ_FLAG_CLICKABLE);
     if(big) T_(p, msg, 15, 600, 0xffffff, LV_OPA_COVER, 8, 6, 224, 64, LV_TEXT_ALIGN_CENTER); else T_(p, msg, sh ? 15 : 19, 600, 0xffffff, LV_OPA_COVER, 0, 0, 230, 44, LV_TEXT_ALIGN_CENTER);
@@ -1169,7 +1176,9 @@ lv_obj_t *u2_lock_hint(lv_obj_t *p){
     return t;
 }
 
+static lv_obj_t *g_isl_kid[16]; static int g_isl_nk;   /* everything the island is made of (the Songs ring moves it out of the way) */
 lv_obj_t *u2_island(lv_obj_t *parent, int with_np){
+    int kid0 = (int)lv_obj_get_child_count(parent);
     lv_obj_t *arc = lv_arc_create(parent); lv_obj_remove_style_all(arc);
     lv_obj_set_size(arc, S(468), S(468)); lv_obj_set_pos(arc, S(250) - S(468) / 2, S(250) - S(468) / 2);   /* LVGL strokes inward from size/2: outer r234 + width 44 = the band centred on r212 */
     lv_arc_set_rotation(arc, 0); lv_arc_set_bg_angles(arc, 251, 289); lv_arc_set_range(arc, 0, 1); lv_arc_set_value(arc, 0);
@@ -1190,6 +1199,7 @@ lv_obj_t *u2_island(lv_obj_t *parent, int with_np){
     lv_obj_t *ck = rot_item(parent, 0.4f, 90, 29);   /* the cover and the battery are mirrored now, so the clock sits on the axis */
     clk_reg(T_(ck, t, 21, 600, K_LIGHT, LV_OPA_COVER, 0, 0, 90, 29, LV_TEXT_ALIGN_CENTER));
     bat_make_curve(parent, 19.0f, 19.0f);   /* the mirror of the cover (which sits at -19 deg): same place on the band, tilted with it (the pill follows the band at 19 deg) */
+    g_isl_nk = 0; for(int k = kid0; k < (int)lv_obj_get_child_count(parent) && g_isl_nk < 16; k++) g_isl_kid[g_isl_nk++] = lv_obj_get_child(parent, k);
     return arc;
 }
 static void stat_row(lv_obj_t *p){   /* menu / genres: bare np, clock, battery at y34 */
@@ -1299,7 +1309,7 @@ static void pfx_ev(lv_event_t *e){
 }
 static void press_fx(lv_obj_t *o){ lv_obj_add_event_cb(o, pfx_ev, LV_EVENT_ALL, NULL); }
 void u2_chrome_sync(void){
-    { static int was; int now = u2_saver(); if(now != was){ was = now; u2_toast(tr(now ? "Battery saver on" : "Battery saver off")); } }
+    { static int was, base; extern int ui_backlight_written(void); extern void ui_backlight(int v); int now = u2_saver(); if(now != was){ was = now; u2_toast(tr(now ? "Battery saver on" : "Battery saver off")); if(now){ base = ui_backlight_written(); if(base > 8) ui_backlight(base * 82 / 100); else base = 0; } else if(base > 0){ ui_backlight(base); base = 0; } } }   /* low battery: the screen dims a little, and comes back with the charge */
     bat_sync();
     if(!D || D->now < 0) return; const u2_song *s = &D->songs[D->now];
     static int last_now = -2, last_ser = -1; int newsong = D->now != last_now || D->now_ser != last_ser; last_now = D->now; last_ser = D->now_ser;
@@ -1815,24 +1825,29 @@ static void flow_open(int r){   /* slot 0 plays a random album; the others open 
     if(r == 0){ if(D && D->n_albums > 0 && A && A->play_album){ uq_wipe(); A->play_album(rand() % D->n_albums, 0); if(A->open_np) A->open_np(); } }
     else if(A && A->open_album) A->open_album(r - 1);
 }
-static float g_fvel; static uint32_t g_flt; static float g_flv;   /* the finger's speed in albums per second, and when/where it was last sampled */
+static float g_fvel, g_fpk; static uint32_t g_flt, g_fpkt, g_fmt; static float g_flv; static int g_fskip;   /* g_fpk/g_fpkt: the fastest recent speed and when; g_fmt: when the finger last moved; g_fskip: this press began at the left edge (a back swipe) */   /* the finger's speed in albums per second, and when/where it was last sampled */
 static void flow_ev(lv_event_t *e){
     lv_event_code_t c = lv_event_get_code(e); lv_indev_t *in = lv_indev_active(); if(!in) return;
     lv_point_t p; lv_indev_get_point(in, &p); int n = FN_N();
-    if(c == LV_EVENT_PRESSED){ lv_anim_delete(&g_fd, flow_anim_cb); g_fd.sx = p.x; g_fd.sy = p.y; g_fd.v0 = g_fd.v; g_fd.moved = 0; g_fvel = 0; g_flt = lv_tick_get(); g_flv = g_fd.v; }
+    if(c == LV_EVENT_PRESSED){ g_fskip = p.x < S(44); if(g_fskip) return;   /* a drag from the left edge is the back gesture: the albums stay where they are */
+        lv_anim_delete(&g_fd, flow_anim_cb); g_fpk = 0; g_fpkt = 0; g_fmt = lv_tick_get(); g_fd.sx = p.x; g_fd.sy = p.y; g_fd.v0 = g_fd.v; g_fd.moved = 0; g_fvel = 0; g_flt = lv_tick_get(); g_flv = g_fd.v; }
+    else if(g_fskip){ if(c == LV_EVENT_RELEASED || c == LV_EVENT_PRESS_LOST) g_fskip = 0; return; }
     else if(c == LV_EVENT_PRESSING){
         float dx = (p.x - g_fd.sx) / 0.72f; if(fabsf(dx) > 10 && !g_fd.moved && mouse_claim(M_FLOW, &g_fd)) g_fd.moved = 1;
         if(g_fd.moved){ g_fd.v = fminf(n - 1 + .3f, fmaxf(-.3f, g_fd.v0 - dx / 120.f)); flow_layout();
-            uint32_t now = lv_tick_get(), dt = now - g_flt; if(dt >= 12){ float inst = (g_fd.v - g_flv) * 1000.f / dt; g_fvel = g_fvel * .6f + inst * .4f; g_flt = now; g_flv = g_fd.v; } }
+            uint32_t now = lv_tick_get(), dt = now - g_flt; if(dt >= 12){ float inst = (g_fd.v - g_flv) * 1000.f / dt; g_fvel = g_fvel * .6f + inst * .4f; g_flt = now; g_flv = g_fd.v; if(fabsf(inst) > .5f) g_fmt = now; if(fabsf(g_fvel) >= fabsf(g_fpk) || now - g_fpkt > 220){ g_fpk = g_fvel; g_fpkt = now; } } }
     } else if(c == LV_EVENT_PRESS_LOST){ mouse_release(M_FLOW, &g_fd);
     } else if(c == LV_EVENT_RELEASED){ mouse_release(M_FLOW, &g_fd);
         if(g_fd.moved){
-            float vel = (lv_tick_get() - g_flt) > 90 ? 0.f : g_fvel;   /* a finger that stopped before lifting does not fling */
+            uint32_t nw = lv_tick_get(), idle = nw - g_fmt; float vel = idle > 260 ? 0.f : g_fvel;   /* a finger that really stopped before lifting does not fling (a slow frame is forgiven) */
+            if(idle <= 260 && g_fpk != 0.f && nw - g_fpkt < 260 && ((vel > 0) != (g_fpk > 0) || fabsf(vel) < .5f * fabsf(g_fpk)) && fabsf(g_fpk) > 6.f) vel = g_fpk * .8f;   /* the hand eased off or curled back at the last moment: it still goes the way it was going */
             const float tau = .42f; float reach = vel * tau;           /* how far it would coast: slow drags stay under half an album, so they still land one by one */
             if(fabsf(vel) < 5.5f || fabsf(reach) < 1.f){ flow_snap(fminf(n - 1, fmaxf(0, roundf(g_fd.v)))); return; }
-            reach = (vel > 0 ? 1.f : -1.f) * (fabsf(vel) - 4.5f) * tau * 1.4f; float to = fminf(n - 1, fmaxf(0, roundf(g_fd.v + reach))); float dist = fabsf(to - g_fd.v);
+            reach = (vel > 0 ? 1.f : -1.f) * (fabsf(vel) - 4.5f) * tau * 1.4f;
+            { float fast = (fabsf(vel) - 12.f) / 14.f; if(fast > 0.f){ if(fast > 1.f) fast = 1.f; float pct = fast * fast * .12f * n; if(fabsf(pct) > fabsf(reach)) reach = (vel > 0 ? 1.f : -1.f) * pct; } }   /* the faster the swipe, the more of the whole collection it crosses (up to 12%), so 200 or 2000 albums take about as long to cross */
+            float to = fminf(n - 1, fmaxf(0, roundf(g_fd.v + reach))); float dist = fabsf(to - g_fd.v);
             lv_anim_t a; lv_anim_init(&a); lv_anim_set_var(&a, &g_fd); lv_anim_set_exec_cb(&a, flow_anim_cb);
-            lv_anim_set_values(&a, (int)(g_fd.v * 1000), (int)(to * 1000)); lv_anim_set_duration(&a, (uint32_t)fminf(1400.f, 320.f + 150.f * sqrtf(dist))); lv_anim_set_path_cb(&a, lv_anim_path_ease_out); lv_anim_start(&a);   /* friction: fast at first, then settling onto an album */
+            lv_anim_set_values(&a, (int)(g_fd.v * 1000), (int)(to * 1000)); lv_anim_set_duration(&a, (uint32_t)fminf(dist > 40.f ? 2000.f : 1400.f, 320.f + 150.f * sqrtf(dist))); lv_anim_set_path_cb(&a, lv_anim_path_ease_out); lv_anim_start(&a);   /* friction: fast at first, then settling onto an album */
             return; }
         float xc = p.x / 0.72f, yc = p.y / 0.72f; int r = (int)lrintf(g_fd.v);
         if(yc > 126 && yc < 346){
@@ -1885,33 +1900,44 @@ static void grow_img(lv_obj_t *im, int cy_px){
 static lv_obj_t *g_apf[256];
 static sb_t g_asb; static lv_obj_t *g_asc; static fade_t g_afd; static float g_aview = .5f;
 static int g_an, g_agen;   /* the rows the A-Z circle list holds, and which list it is (0 artists, 1 genres) */
+static struct { int on; float t, c, w, z, ac, v, u, rawp, travel, frac, lastraw; uint32_t lastms, pms; int mx, L; int lst[27], lend[27]; float tko, lbo[27]; float H, te, fx, fy, tang[40], eang[2]; int cil_l, tn, trin[40], tlen[40], thh, ecx[2], ecy[2]; float tu[40], pxs, pys, pvx, pvy, ffx, ffy, fvx, fvy; uint32_t pt; lv_timer_t *ptm; float mku, mkae, cum; lv_obj_t *sc; sb_t *sb; int n, rh, hh; float vh, view; const char *(*title)(int); uint32_t mkt0; int side, big; float pk, sp, pnk; uint32_t spt; lv_obj_t *cnt, *mkl2; lv_obj_t *mk, *mkd, *mkc, *mkl, *ln2, *shd; lv_point_precise_t lp2[2]; float thx, thy; lv_obj_t *dot, *ln, *pill, *pl, *lab[27], *tk[40], *en[2], *tkc, *cir, *cil; lv_point_precise_t lp[2], tp[40][2]; } g_rg;
 static const char *alist_name(int i){ return g_agen ? D->genres[i] : D->artists[i].name; }
 static void asc_scroll(lv_event_t *e){
     (void)e; lv_obj_t *c = g_asc; int total = (int)lv_obj_get_scroll_bottom(c) + (int)lv_obj_get_scroll_y(c);
     if(total < 1) total = 1;
-    sb_set(&g_asb, (float)lv_obj_get_scroll_y(c) / total, g_aview);
+    int ringing = g_rg.on && g_rg.sc == c;   /* the ring draws its own thumb */
+    if(!ringing) sb_set(&g_asb, (float)lv_obj_get_scroll_y(c) / total, g_aview);
     { int sy = (int)lv_obj_get_scroll_y(c), n = D ? (g_an < 256 ? g_an : 256) : 0;
       for(int i = 0; i < n; i++) if(g_apf[i]) grow_img(g_apf[i], (int)lrintf(S(134 + i * 100 - 126 + 39) + lv_obj_get_y(c) - sy));
       int top = (int)lrintf(sy / 0.72f / 100.f + .5f); if(D && top >= g_an) top = g_an - 1; if(top < 0) top = 0;
-      if(D && g_an){ char l[2]; letter_of(alist_name(top), l); bub_show(&g_asb, (float)sy / total, l); } }
+      if(D && g_an && !ringing){ char l[2]; letter_of(alist_name(top), l); bub_show(&g_asb, (float)sy / total, l); } }
     fade_set(&g_afd, lv_obj_get_scroll_y(c) / 0.72f, total / 0.72f);
 }
 static void artist_pop(lv_event_t *e){ lv_obj_t *o = lv_event_get_current_target(e); if(o) pulse(o, 8); }
+static void genres_ring(lv_obj_t *root, lv_obj_t *sc, lv_obj_t *zone);
+static lv_obj_t *g_alz_sc; static int g_alz_next;
+static void artist_row(lv_obj_t *sc, int i){
+    const u2_artist *a = &D->artists[i]; float y = 134 + i * 100 - 126;
+    lv_obj_t *row = R_(sc, 0, y - 8, 500, 100, 0, 0, LV_OPA_TRANSP);   /* art and labels live inside the row so the whole row pops on tap */
+    g_apf[i < 256 ? i : 255] = ART_K(AK_ARTIST, row, a->g, 47, 8, 78, 78, -1);   /* round, on this page only */
+    T_(row, a->name, 30, 700, 0xffffff, LV_OPA_COVER, 139, 15, 292, 36, LV_TEXT_ALIGN_LEFT);
+    char s[80], c1[32], c2[32]; snprintf(s, sizeof s, "%s \xE2\x80\xA2 %s", u2cnt(c1, sizeof c1, a->n_albums, "%d album", "%d albums"), u2cnt(c2, sizeof c2, a->n_songs, "%d song", "%d songs"));
+    T_(row, s, 22, 500, K_MUTE, LV_OPA_COVER, 139, 51, 292, 28, LV_TEXT_ALIGN_LEFT);
+    hit(row, artist_tap, (void *)(intptr_t)i); lv_obj_add_event_cb(row, artist_pop, LV_EVENT_CLICKED, NULL);
+}
+static void artists_stage(lv_timer_t *tm){   /* the rest of the artists arrive a few at a time, so opening Library never freezes */
+    if(!g_asc || g_asc != g_alz_sc || !lv_obj_is_valid(g_asc) || g_alz_next >= D->n_artists){ lv_timer_delete(tm); return; }
+    uint32_t t0 = lv_tick_get(); while(g_alz_next < D->n_artists && lv_tick_get() - t0 < 8) artist_row(g_asc, g_alz_next++);
+    asc_scroll(NULL);
+}
 static void artists_build(lv_obj_t *root){
     g_an = D->n_artists; g_agen = 0;
     lv_obj_t *sc = scroller(root, 126, 320, LV_DIR_VER); g_asc = sc; memset(g_apf, 0, sizeof g_apf); fade_make(root, &g_afd, u2r()->bg);
-    for(int i = 0; i < D->n_artists; i++){
-        const u2_artist *a = &D->artists[i]; float y = 134 + i * 100 - 126;
-        lv_obj_t *row = R_(sc, 0, y - 8, 500, 100, 0, 0, LV_OPA_TRANSP);   /* art and labels live inside the row so the whole row pops on tap */
-        g_apf[i < 256 ? i : 255] = ART_K(AK_ARTIST, row, a->g, 47, 8, 78, 78, -1);   /* round, on this page only */
-        T_(row, a->name, 30, 700, 0xffffff, LV_OPA_COVER, 139, 15, 292, 36, LV_TEXT_ALIGN_LEFT);
-        char s[80], c1[32], c2[32]; snprintf(s, sizeof s, "%s \xE2\x80\xA2 %s", u2cnt(c1, sizeof c1, a->n_albums, "%d album", "%d albums"), u2cnt(c2, sizeof c2, a->n_songs, "%d song", "%d songs"));
-        T_(row, s, 22, 500, K_MUTE, LV_OPA_COVER, 139, 51, 292, 28, LV_TEXT_ALIGN_LEFT);
-        hit(row, artist_tap, (void *)(intptr_t)i); lv_obj_add_event_cb(row, artist_pop, LV_EVENT_CLICKED, NULL);
-    }
+    g_alz_sc = sc; g_alz_next = 0; for(; g_alz_next < D->n_artists && g_alz_next < 8; g_alz_next++) artist_row(sc, g_alz_next);
+    if(g_alz_next < D->n_artists) lv_timer_create(artists_stage, 20, NULL);
     R_(sc, 0, 134 + D->n_artists * 100 - 126 + 110, 4, 4, 0, 0, LV_OPA_TRANSP);
     g_aview = fmaxf(.1f, fminf(1.f, 320.f / fmaxf(320.f, D->n_artists * 100.f)));   /* the prototype's thumb length: view 320 / list height */
-    sb_make(root, &g_asb); sb_set(&g_asb, 0, g_aview); sb_zone(root, sc);
+    sb_make(root, &g_asb); sb_set(&g_asb, 0, g_aview); { lv_obj_t *za = sb_zone(root, sc); genres_ring(root, sc, za); }
     lv_obj_add_event_cb(sc, asc_scroll, LV_EVENT_SCROLL, NULL); asc_scroll(NULL);
 }
 static uint32_t sc_hash_name(const char *t){ uint32_t h = 2166136261u; for(; t && *t; t++){ h ^= (uint8_t)*t; h *= 16777619u; } return h; }
@@ -1938,7 +1964,7 @@ static void genres_build(lv_obj_t *root){
     }
     R_(sc, 0, 134 + g_an * 100 - 126 + 110, 4, 4, 0, 0, LV_OPA_TRANSP);
     g_aview = fmaxf(.1f, fminf(1.f, 320.f / fmaxf(320.f, g_an * 100.f)));
-    sb_make(root, &g_asb); sb_set(&g_asb, 0, g_aview); sb_zone(root, sc);
+    sb_make(root, &g_asb); sb_set(&g_asb, 0, g_aview); { lv_obj_t *zg = sb_zone(root, sc); genres_ring(root, sc, zg); }
     lv_obj_add_event_cb(sc, asc_scroll, LV_EVENT_SCROLL, NULL); asc_scroll(NULL);
 }
 /* the dial can hold ~450 tiles of ~7 objects each: only the columns near the viewport exist, the rest are built as they scroll into reach */
@@ -2058,14 +2084,23 @@ static int g_sdy = 302; static lv_obj_t *g_sdot[DOTS_MAX]; static lv_obj_t *g_sb
  * then the real row replaces it in place. Only rows near the window exist at all; nothing walks the whole list on a scroll. */
 static lv_obj_t *g_ssk[SL_MAX]; static int g_sblo = 1 << 30, g_sbhi = -1;
 static void ssk_kill(int k){ if(g_ssk[k]){ lv_obj_delete(g_ssk[k]); g_ssk[k] = NULL; } }
+static float g_spv;   /* how fast the songs list is moving, px/s */
 static void ssk_make(int k){
     if(g_ssk[k] || g_srow[k]) return;
     lv_obj_t *c = R_(g_ssc, 64, SL_HH + k * SL_H, 372, 64, 3, 0, LV_OPA_TRANSP); g_ssk[k] = c; lv_obj_remove_flag(c, LV_OBJ_FLAG_CLICKABLE);
-    R_(c, 12, 5, 54, 54, 8, 0xffffff, 18); R_(c, 80, 11, 170 + (k * 37) % 70, 14, 7, 0xffffff, 22); R_(c, 80, 36, 90 + (k * 53) % 60, 11, 5, 0xffffff, 14);
+    g_nobind = 1; R_(c, 12, 5, 54, 54, 8, 0xffffff, 18);
+    if(g_spv < 3500.f && k < g_sn) T_(c, D->songs[g_sord[k]].title, 25, 700, 0xffffff, 70, 80, 6.5f, 238, 29, LV_TEXT_ALIGN_LEFT);   /* a medium scroll: the title is already there, only the cover and the details wait */
+    else R_(c, 80, 14, 170 + (k * 37) % 70, 14, 7, 0xffffff, 22);
+    g_nobind = 0;   /* plain flat shapes: no colour, no effects */
 }
 static int song_cmp(const void *a, const void *b){ return strcasecmp(D->songs[*(const int *)a].title, D->songs[*(const int *)b].title); }
 static void srow_del(lv_event_t *e){ int k = (int)(intptr_t)lv_event_get_user_data(e); if(k >= 0 && k < SL_MAX && g_srow[k] == lv_event_get_target(e)){ g_srow[k] = NULL; g_sart[k] = NULL; } }
-static void ssc_del(lv_event_t *e){ if(g_ssc == lv_event_get_target(e)){ g_ssc = NULL; memset(g_ssk, 0, sizeof g_ssk); g_sblo = 1 << 30; g_sbhi = -1; memset(g_sdot, 0, sizeof g_sdot); g_sbar = NULL; } }
+/* the Songs ring (state): while the rim is held the track opens to 180 deg and the finger's ANGLE around the middle of the screen moves through the list */
+static void rg_fade(void *o, int32_t v);
+static void thr_exec(void *o, int32_t v);
+static int g_pre_lo = 1 << 30, g_pre_hi = -1;   /* rows built ahead of a flick, at the spot where it will land */
+static void rg_geo(void *o, int32_t v);
+static void ssc_del(lv_event_t *e){ if(g_ssc == lv_event_get_target(e)){ lv_anim_delete(NULL, thr_exec); lv_anim_delete(&g_rg, rg_fade); lv_anim_delete(&g_rg, rg_geo); g_pre_hi = -1; g_pre_lo = 1 << 30; for(int i = 0; i < 8; i++){ if(g_isls[i].p && lv_obj_is_valid(g_isls[i].p)){ lv_obj_set_style_opa(g_isls[i].p, 255, 0); lv_obj_set_style_translate_y(g_isls[i].p, 0, 0); } if(g_minis[i].p && lv_obj_is_valid(g_minis[i].p)){ lv_obj_set_style_opa(g_minis[i].p, 255, 0); lv_obj_set_style_translate_y(g_minis[i].p, 0, 0); } } for(int i = 0; i < g_isl_nk; i++){ lv_obj_t *c = g_isl_kid[i]; if(c && lv_obj_is_valid(c)){ lv_obj_set_style_opa(c, 255, 0); lv_obj_set_style_translate_y(c, 0, 0); } } memset(&g_rg, 0, sizeof g_rg); g_ssc = NULL; memset(g_ssk, 0, sizeof g_ssk); g_sblo = 1 << 30; g_sbhi = -1; memset(g_sdot, 0, sizeof g_sdot); g_sbar = NULL; } }
 static uint32_t art_rgb(const char *g){   /* the colour a cover stands in as: its main colour, or a gradient's average */
     const char *sep = g ? strchr(g, 1) : NULL; u2_pal p;
     if(g && !sep) return avg_col(g);
@@ -2094,15 +2129,18 @@ static void ssc_sync(void){
     float sy = lv_obj_get_scroll_y(sc) / 0.72f;
     int k0 = (int)floorf((sy - SL_HH) / SL_H) - 2, k1 = k0 + (int)ceilf(374.f / SL_H) + 5;
     uint32_t t0 = lv_tick_get(); int made = 0, left = 0;
-    static int last_sy0; int fast = abs((int)lv_obj_get_scroll_y(sc) - last_sy0) > 40; last_sy0 = (int)lv_obj_get_scroll_y(sc);   /* flying: skeletons only, real rows when it slows */
+    /* skeletons only while the list is flying (more than about two screens a second); real rows and covers the moment it slows */
+    static uint32_t sp_t; static int sp_sy; static float sp_v; uint32_t sp_now = lv_tick_get(); int cur_sy = (int)lv_obj_get_scroll_y(sc);
+    if(!sp_t || sp_now - sp_t >= 24){ sp_v = sp_t ? fabsf((float)(cur_sy - sp_sy)) / (float)(sp_now - sp_t) * 1000.f : 0.f; sp_t = sp_now; sp_sy = cur_sy; }
+    g_spv = sp_v; int fast = sp_v > 700.f;
     int lo = g_sblo < k0 - 4 ? g_sblo : k0 - 4, hi = g_sbhi > k1 + 4 ? g_sbhi : k1 + 4; if(lo < 0) lo = 0; if(hi >= g_sn) hi = g_sn - 1;
     int nlo = 1 << 30, nhi = -1;
     for(int k = lo; k <= hi; k++){
         int want = k >= k0 && k <= k1;
         if(want && !g_srow[k]){
-            if(!fast && made < 4){ srow_make(k); made++; }
+            if(!fast && (made < 1 || lv_tick_get() - t0 < 10)){ srow_make(k); made++; }   /* as many real rows as fit in ~10 ms */
             else { ssk_make(k); left++; }                  /* a skeleton now, the real row on a later pass */
-        } else if(!want && (k < k0 - 3 || k > k1 + 3)){
+        } else if(!want && (k < k0 - 3 || k > k1 + 3) && !(k >= g_pre_lo && k <= g_pre_hi)){
             if(g_srow[k]){ lv_obj_delete(g_srow[k]); g_srow[k] = NULL; }
             ssk_kill(k);
         }
@@ -2111,14 +2149,14 @@ static void ssc_sync(void){
     g_sblo = nlo; g_sbhi = nhi;
     if(left){ lv_timer_t *tm = lv_timer_create(ssc_again, 16, NULL); lv_timer_set_repeat_count(tm, 1); }
     int total = (int)lv_obj_get_scroll_bottom(sc) + (int)lv_obj_get_scroll_y(sc); if(total < 1) total = 1;
-    if(g_ssb.thm){ sb_set(&g_ssb, (float)lv_obj_get_scroll_y(sc) / total, g_sview);
+    if(g_ssb.thm && !g_rg.on){ sb_set(&g_ssb, (float)lv_obj_get_scroll_y(sc) / total, g_sview);
       int kt = (int)floorf((sy - SL_HH) / SL_H + .5f); if(kt < 0) kt = 0; if(kt >= g_sn) kt = g_sn - 1;
       if(g_sn){ char l[2]; letter_of(D->songs[g_sord[kt]].title, l); bub_show(&g_ssb, (float)lv_obj_get_scroll_y(sc) / total, l); } }
     {   /* the real covers: only for rows on screen, at most 2 a pass, and none while the list is flying (the flat colours show; the art arrives as it slows) */
         static int last_sy; int dy = abs((int)lv_obj_get_scroll_y(sc) - last_sy); last_sy = (int)lv_obj_get_scroll_y(sc);
         int v0 = (int)floorf((sy - SL_HH) / SL_H), v1 = v0 + (int)ceilf(500.f / SL_H), need = 0, loaded = 0;
         for(int k = v0 > 0 ? v0 : 0; k <= v1 && k < g_sn; k++) if(g_srow[k] && !g_sart[k]){
-            if(dy <= 9 && loaded < 2){ g_sart[k] = ART_K(AK_SONG, g_srow[k], D->songs[g_sord[k]].g, 12, 5, 54, 54, 8); lv_obj_move_to_index(g_sart[k], 1); loaded++; }
+            if(dy <= (g_sn <= 300 ? 9 : g_sn >= 2000 ? 2 : 9 - (g_sn - 300) * 7 / 1700) && loaded < 2 && !fast){   /* and before covers are fetched */ g_sart[k] = ART_K(AK_SONG, g_srow[k], D->songs[g_sord[k]].g, 12, 5, 54, 54, 8); lv_obj_move_to_index(g_sart[k], 1); loaded++; }
             else need = 1; }
         if(need){ lv_timer_t *tm = lv_timer_create(ssc_again, 50, NULL); lv_timer_set_repeat_count(tm, 1); }
     }
@@ -2142,7 +2180,289 @@ static void dial_dots(void){
         if(page == pg && !first) pulse(d, 150); }   /* the dot you land on swells for a moment */
 }
 static void dial_scroll_cb(lv_event_t *e){ (void)e; dial_sync(); dial_dots(); }
-static void ssc_scroll_cb(lv_event_t *e){ (void)e; ssc_sync(); }
+/* a swipe throws the list like the Albums carousel: a slow drag moves row by row, a quick flick sends it screens away (the stock momentum is off; this is the throw) */
+#define THN 16
+static struct { uint32_t t[THN]; int y[THN]; int n; } g_thr; static int g_in_thr; static lv_timer_t *g_thr_hold;   /* g_in_thr: the throw's own scroll steps are not the finger */
+static void pre_tick(lv_timer_t *tm){   /* build the rows (and their covers) where the flick will land, a little at a time while it flies */
+    if(!g_ssc || g_pre_hi < 0){ lv_timer_delete(tm); return; }
+    uint32_t t0 = lv_tick_get(); int todo = 0;
+    for(int k = g_pre_lo; k <= g_pre_hi && k < g_sn; k++){ if(k < 0) continue; if(!g_srow[k]){ if(lv_tick_get() - t0 < 8) srow_make(k); else todo = 1; } }
+    if(!todo){ int loaded = 0; for(int k = g_pre_lo + 2; k <= g_pre_hi - 2 && k < g_sn && loaded < 1; k++) if(g_srow[k] && !g_sart[k]){ g_sart[k] = ART_K(AK_SONG, g_srow[k], D->songs[g_sord[k]].g, 12, 5, 54, 54, 8); lv_obj_move_to_index(g_sart[k], 1); loaded++; }
+        if(!loaded){ lv_timer_delete(tm); return; } }
+}
+static void ssc_pre(int to){
+    float sy = to / 0.72f; int k0 = (int)floorf((sy - SL_HH) / SL_H) - 2, k1 = k0 + (int)ceilf(374.f / SL_H) + 5; if(k0 < 0) k0 = 0; if(k1 >= g_sn) k1 = g_sn - 1;
+    g_pre_lo = k0; g_pre_hi = k1; lv_timer_create(pre_tick, 30, NULL);
+}
+static void thr_done(lv_anim_t *a){ (void)a; g_pre_hi = -1; g_pre_lo = 1 << 30; }
+static int32_t thr_path(const lv_anim_t *a){ float x = a->duration ? (float)a->act_time / (float)a->duration : 1.f; if(x > 1.f) x = 1.f; float q = 1.f - x, q2 = q * q; float y = 1.f - q2 * q2 * q;   /* quintic: a long, soft tail that eases into place */ return a->start_value + (int32_t)lrintf((a->end_value - a->start_value) * y); }
+static void thr_exec(void *o, int32_t v){ (void)o; if(g_ssc){ g_in_thr = 1; lv_obj_scroll_to_y(g_ssc, v, LV_ANIM_OFF); g_in_thr = 0; } }
+static void thr_hold_tick(lv_timer_t *t){   /* a finger that STAYS on a flying list stops it; a brush or a bounce of the touch panel does not */
+    g_thr_hold = NULL; lv_timer_delete(t); lv_indev_t *in = lv_indev_get_next(NULL);
+    if(in && lv_indev_get_state(in) == LV_INDEV_STATE_PRESSED && g_ssc){ lv_anim_delete(NULL, thr_exec); g_pre_hi = -1; g_pre_lo = 1 << 30; g_thr.n = 0; }
+}
+static void ssc_scroll_cb(lv_event_t *e){
+    (void)e; if(g_ssc && !g_rg.on && !g_in_thr){
+        if(lv_anim_get(&g_thr, thr_exec)){ lv_anim_delete(NULL, thr_exec); g_thr.n = 0; }   /* the finger is dragging: it takes over the list */
+        int y = (int)lv_obj_get_scroll_y(g_ssc); uint32_t now = lv_tick_get();
+        if(g_thr.n == 0 || y != g_thr.y[g_thr.n - 1]){ int i; if(g_thr.n >= THN){ i = THN - 1; for(int k = 0; k < THN - 1; k++){ g_thr.t[k] = g_thr.t[k + 1]; g_thr.y[k] = g_thr.y[k + 1]; } } else i = g_thr.n++; g_thr.t[i] = now; g_thr.y[i] = y; }
+        if(g_rg.cnt){ static int ly; static uint32_t lt; if(now > lt){ float inst = fabsf((float)(y - ly)) * 1000.f / (float)(now - lt); g_rg.sp = g_rg.sp * .5f + inst * .5f; g_rg.spt = now; } ly = y; lt = now; } }
+    if(g_in_thr && g_rg.cnt){ static int ly2; static uint32_t lt2; uint32_t nw = lv_tick_get(); int y2 = (int)lv_obj_get_scroll_y(g_ssc); if(nw > lt2){ float inst = fabsf((float)(y2 - ly2)) * 1000.f / (float)(nw - lt2); g_rg.sp = g_rg.sp * .5f + inst * .5f; g_rg.spt = nw; } ly2 = y2; lt2 = nw; }
+    ssc_sync();
+}
+static void ssc_press_cb(lv_event_t *e){ (void)e;
+    if(lv_anim_get(&g_thr, thr_exec)){ if(g_thr_hold) lv_timer_delete(g_thr_hold); g_thr_hold = lv_timer_create(thr_hold_tick, 130, NULL); return; }   /* a flying list: stop only if the finger stays */
+    g_thr.n = 0; g_pre_hi = -1; g_pre_lo = 1 << 30; }
+/* the speed of the finger at lift, in px/s over the last `win` ms (0 if there are not two samples inside it) */
+static float thr_vel(int win){ int j = g_thr.n - 1, i0 = j; while(i0 > 0 && g_thr.t[j] - g_thr.t[i0 - 1] <= (uint32_t)win) i0--; float dt = (float)(g_thr.t[j] - g_thr.t[i0]); if(dt < 8.f) return 0.f; return (g_thr.y[j] - g_thr.y[i0]) / dt * 1000.f; }
+static void ssc_end_cb(lv_event_t *e){
+    (void)e; lv_obj_t *sc = g_ssc; if(!sc || g_rg.on || g_thr.n < 2){ g_thr.n = 0; return; }   /* the arc is an absolute position: no throw */ uint32_t now = lv_tick_get();
+    int j = g_thr.n - 1; uint32_t gap = now - g_thr.t[j]; if(gap > 260){ g_thr.n = 0; return; }   /* really stopped before the finger lifted (a slow frame is not a stop: up to 260 ms is forgiven) */
+    float vA = thr_vel(110), vB = thr_vel(300), v = vA;   /* forgiveness at the lift: a hand that curls back or eases off in the last moments still throws the way it was going */
+    if(vB != 0.f && ((vA > 0) != (vB > 0) || vA == 0.f) && fabsf(vA) < .6f * fabsf(vB)) v = vB * .85f;
+    else if(fabsf(vA) < fabsf(vB)) v = .5f * (vA + vB);
+    if(gap > 90) v *= 1.f - (gap - 90) / 340.f;
+    g_thr.n = 0;      /* px / s, + = down the list */
+    if(fabsf(v) < 250.f) return;
+    float av = fabsf(v) > 7000.f ? 7000.f : fabsf(v), dist = av * (0.45f + av / 7000.f * 1.1f); if(v < 0) dist = -dist;   /* a quick flick travels far, a gentle one only a little */
+    int cur = (int)lv_obj_get_scroll_y(sc), mx = cur + (int)lv_obj_get_scroll_bottom(sc), to = cur + (int)dist; if(to < 0) to = 0; if(to > mx) to = mx; if(to == cur) return;
+    lv_anim_t a; lv_anim_init(&a); lv_anim_set_var(&a, &g_thr); lv_anim_set_exec_cb(&a, thr_exec); lv_anim_set_values(&a, cur, to);
+    int ms = (int)(5.f * fabsf(dist) / av * 1000.f); if(ms < 1100) ms = 1100; if(ms > 4400) ms = 4400; lv_anim_set_duration(&a, ms); lv_anim_set_path_cb(&a, thr_path); lv_anim_set_completed_cb(&a, thr_done); ssc_pre(to);   /* friction: starts at the finger's own speed and bleeds off slowly */ lv_anim_start(&a);
+}
+
+/* ---- the Songs ring: hold the rim bar and the track opens up to 180 deg, top to bottom. The finger's ANGLE is an absolute spot on the track, and the
+ * track shows a WINDOW of the list: slow finger = a small window with a tick per song (zoomed in, fine control); fast finger = the window grows to the whole
+ * list with a marker per letter (zoomed out, long jumps). The window re-centres so the list never jumps when the zoom changes. ---- */
+static float rg_ang_raw(lv_point_t p){ return atan2f(p.y / 0.72f - 250.f, p.x / 0.72f - 250.f) * 180.f / 3.14159265f; }   /* from 3 o'clock, clockwise (down is +) */
+static const char *rg_song_title(int k){ return D->songs[g_sord[k]].title; }
+static float rg_fk(int k){ float f = (g_rg.hh + k * g_rg.rh + g_rg.rh / 2.f - g_rg.vh) * 0.72f / (float)g_rg.mx; return f < 0 ? 0 : f > 1 ? 1 : f; }   /* the scroll fraction that puts row k in the middle of the view */
+static int rg_kof(float frac){ int k = (int)floorf((frac * g_rg.mx / 0.72f + g_rg.vh - g_rg.hh - g_rg.rh / 2.f) / g_rg.rh + .5f); return k < 0 ? 0 : k >= g_rg.n ? g_rg.n - 1 : k; }   /* and back: the row in the middle of the view */
+static void rg_pt(float deg, float r, float *x, float *y){ float a = deg * 3.14159265f / 180.f; *x = 250.f + r * cosf(a); *y = 250.f + r * sinf(a); }
+static float rg_half(void){ float e = g_rg.te; if(e < -.12f) e = -.12f; return 28.f + (g_rg.H - 28.f) * e; }   /* H: half the open angle, grows with the list (250 deg at 2000 songs) */
+static void rg_trk_ang(int a0, int a1){ lv_arc_set_bg_angles(g_rg.sb->trk, a0, a1); if(g_rg.shd) lv_arc_set_bg_angles(g_rg.shd, a0, a1); }   /* the track and its dark outline move together */
+static void rg_place(float sc){   /* lay the ticks and end bars out at their stored spots, squashed to sc about their own middle (1 = full size) */
+    int cx = S(250);
+    for(int i = 0; i < g_rg.tn; i++){ lv_obj_t *t = g_rg.tk[i]; int len = (int)lrintf(g_rg.tlen[i] * sc), h = (int)lrintf(g_rg.thh * sc); if(len < 1) len = 1; if(h < 1) h = 1;
+        int rin = g_rg.trin[i] + (g_rg.tlen[i] - len) / 2;
+        lv_obj_set_size(t, len, h); lv_obj_set_pos(t, cx + rin, cx - h / 2); lv_obj_set_style_transform_pivot_x(t, -rin, 0); lv_obj_set_style_transform_pivot_y(t, h / 2, 0); lv_obj_set_style_transform_rotation(t, (int)lrintf(g_rg.tang[i] * 10.f), 0); }
+    for(int i = 0; i < 2; i++){ lv_obj_t *e = g_rg.en[i]; if(!e || !g_rg.ecx[i]) continue; int w = (int)lrintf(S(27) * sc), h = (int)lrintf(S(9) * sc); if(w < 1) w = 1; if(h < 1) h = 1;
+        lv_obj_set_size(e, w, h); lv_obj_set_style_transform_pivot_x(e, w / 2, 0); lv_obj_set_style_transform_pivot_y(e, h / 2, 0); lv_obj_set_style_transform_rotation(e, (int)lrintf(g_rg.eang[i] * 10.f), 0); lv_obj_set_pos(e, g_rg.ecx[i] - w / 2, g_rg.ecy[i] - h / 2); }
+}
+static void rg_mkplace(void){   /* a pin where the list was when you touched down: it starts on the thumb and rides out along the arc as it opens. Its foot is on the arc's inner edge, the stem points inward, the round head is at the end. As the arc closes the head sinks to the arc's edge and the stem shrinks away */
+    if(!g_rg.mk || !g_rg.mkd) return; float e = g_rg.te, k = g_rg.on ? 1.f : g_rg.t, aopen = -g_rg.H + 2 * g_rg.H * g_rg.mku, a = g_rg.mkae + (aopen - g_rg.mkae) * e, x, y;
+    k = g_rg.on ? 1.f : g_rg.pnk; int cx = S(250), rout = S(230), rin = rout - (int)lrintf((S(230) - S(206)) * k), len = rout - rin, h = S(3), d = S(22); if(len < 1) len = 1;
+    lv_obj_set_size(g_rg.mk, len, h); lv_obj_set_pos(g_rg.mk, cx + rin, cx - h / 2); lv_obj_set_style_transform_pivot_x(g_rg.mk, -rin, 0); lv_obj_set_style_transform_pivot_y(g_rg.mk, h / 2, 0); lv_obj_set_style_transform_rotation(g_rg.mk, (int)lrintf(a * 10.f), 0);
+    rg_pt(a, 230.f - 32.f * k, &x, &y); lv_obj_set_pos(g_rg.mkd, S(x) - d / 2, S(y) - d / 2);
+}
+static void mk_drop_exec(void *o, int32_t v){ (void)o; float x = v / 1000.f; g_rg.pnk = 1.f - x * x; rg_mkplace(); }   /* released: the head runs on outward along its own angle into the arc, the stem shortening to fit */
+static void mk_drop_start(void){ lv_anim_delete(&g_rg, mk_drop_exec); lv_anim_t a; lv_anim_init(&a); lv_anim_set_var(&a, &g_rg); lv_anim_set_exec_cb(&a, mk_drop_exec); lv_anim_set_values(&a, 0, 1000); lv_anim_set_duration(&a, 650); lv_anim_set_path_cb(&a, lv_anim_path_linear); lv_anim_start(&a); }
+static void mk_pop_exec(void *o, int32_t v){ (void)o; if(!g_rg.mkd) return; float p = v / 1000.f; int sc = (int)lrintf(256.f + 230.f * (1.f - p) * (1.f - p) + 150.f * sinf(3.14159f * p) * (1.f - p)); lv_obj_set_style_transform_scale(g_rg.mkd, sc, 0); }
+static void mk_pop_start(void){   /* the pin head arrives big, swells a touch more, then settles to its size, to catch the eye */
+    if(!g_rg.mkd || !g_rg.big || u2_saver()) return; lv_anim_delete(&g_rg, mk_pop_exec);   /* battery saver: no flourish */ lv_anim_t a; lv_anim_init(&a); lv_anim_set_var(&a, &g_rg); lv_anim_set_exec_cb(&a, mk_pop_exec); lv_anim_set_values(&a, 0, 1000); lv_anim_set_duration(&a, 900); lv_anim_set_path_cb(&a, lv_anim_path_ease_out); lv_anim_start(&a);
+}
+static void rg_follow(void){   /* ticks and end bars ride the arc as it opens and closes: fixed fractions along it, so they slide back with it as it shrinks */
+    float half = rg_half();
+    for(int i = 0; i < g_rg.tn; i++) g_rg.tang[i] = -half + 2 * half * g_rg.tu[i];
+    for(int i = 0; i < 2; i++){ float ex, ey, ea = (i ? half : -half) + (i ? 1.5f : -1.5f); rg_pt(ea, 229.5f, &ex, &ey); g_rg.eang[i] = ea; g_rg.ecx[i] = S(ex); g_rg.ecy[i] = S(ey); }
+    rg_place(1.f); rg_mkplace();
+}
+static lv_timer_t *g_cnt_tm;
+static void cnt_tick(lv_timer_t *tm){   /* "1340/2500": always while the thumb is held; while the list itself glides it fades out as the speed drops */
+    if(!g_rg.sc || !g_rg.cnt || !lv_obj_is_valid(g_rg.cnt)){ g_cnt_tm = NULL; lv_timer_delete(tm); return; }
+    uint32_t now = lv_tick_get(); float sp = g_rg.sp * expf(-(float)(now - g_rg.spt) / 140.f), o = g_rg.on ? 1.f : sp / 1100.f; if(o > 1.f) o = 1.f; if(o < .02f) o = 0.f;
+    if(o > 0.f){ int mx = g_rg.mx > 2 ? g_rg.mx : 1; float fr = g_rg.on ? g_rg.frac : lv_obj_get_scroll_y(g_rg.sc) / (float)mx; int kk = rg_kof(fr); if(kk < 0) kk = 0; if(kk >= g_rg.n) kk = g_rg.n - 1;
+        char tb[32]; snprintf(tb, sizeof tb, "%d/%d", kk + 1, g_rg.n); if(strcmp(lv_label_get_text(g_rg.cnt), tb)) lv_label_set_text(g_rg.cnt, tb);
+        lv_obj_set_y(g_rg.cnt, S(mini_up() ? 350 : 436)); }   /* above the Now Playing island when it is up */
+    lv_obj_set_style_opa(g_rg.cnt, (int)(255.f * o), 0);
+}
+static void rg_pill_tick(lv_timer_t *tm){   /* the letter bubble is a small spring: it trails the finger, leads a little when the finger moves left, and wobbles */
+    if(!g_rg.sc || !g_rg.pill || (!g_rg.on && g_rg.t < .01f)){ g_rg.ptm = NULL; lv_timer_delete(tm); return; }
+    uint32_t now = lv_tick_get();
+    if(g_rg.mk && g_rg.mkd){ uint32_t age = now - g_rg.mkt0; int o = !g_rg.big ? 0 : age < 10000 ? 255 : age < 15000 ? (int)(255.f * (1.f - (age - 10000) / 5000.f)) : 0; if(g_rg.mkc) lv_obj_set_style_opa_layered(g_rg.mkc, o, 0); }   /* the pin stays solid for 4 s, then fades away over 5 s */
+    float dt = (now - g_rg.pt) / 1000.f; g_rg.pt = now; if(dt < .004f) dt = .004f; if(dt > .05f) dt = .05f;
+    float rawvx = (g_rg.fx - g_rg.ffx) / dt, rawvy = (g_rg.fy - g_rg.ffy) / dt; g_rg.ffx = g_rg.fx; g_rg.ffy = g_rg.fy;
+    float kk = 1.f - powf(.6f, dt / .016f); g_rg.fvx += (rawvx - g_rg.fvx) * kk; g_rg.fvy += (rawvy - g_rg.fvy) * kk;
+    float lead = g_rg.fvx * .06f; if(lead < -46.f) lead = -46.f; if(lead > 20.f) lead = 20.f;   /* the finger going left pulls it further left */
+    float tx = g_rg.fx - 160.f + lead, ty = g_rg.fy - 37.f + g_rg.fvy * .03f; if(ty < 14.f) ty = 14.f; if(ty > 420.f) ty = 420.f;
+    int n = (int)ceilf(dt / .008f); float h = dt / n;
+    for(int i = 0; i < n; i++){ float cyc = g_rg.pys + 37.f - 250.f, ed = 250.f - sqrtf(fmaxf(0.f, 250.f * 250.f - cyc * cyc)) + 5.f, wall = g_rg.pxs < ed ? (ed - g_rg.pxs) * 700.f : 0.f;   /* the round screen's edge pushes the bubble back */
+        g_rg.pvx += (200.f * (tx - g_rg.pxs) + wall - 13.f * g_rg.pvx) * h; g_rg.pvy += (200.f * (ty - g_rg.pys) - 13.f * g_rg.pvy) * h; g_rg.pxs += g_rg.pvx * h; g_rg.pys += g_rg.pvy * h; }
+    lv_obj_set_pos(g_rg.pill, S(g_rg.pxs), S(g_rg.pys));
+    if(g_rg.ln2){ g_rg.lp2[0] = (lv_point_precise_t){ S(g_rg.pxs + 42.f), S(g_rg.pys + 37.f) }; g_rg.lp2[1] = (lv_point_precise_t){ S(g_rg.thx), S(g_rg.thy) }; lv_line_set_points(g_rg.ln2, g_rg.lp2, 2); }   /* the bubble is tied to the thumb too, more faintly */
+}
+static int32_t rg_spring2(const lv_anim_t *a){   /* closing: crisper and a bit more exaggerated */
+    float x = a->duration ? (float)a->act_time / (float)a->duration : 1.f; if(x >= 1.f) return a->end_value;
+    float y = 1.f - expf(-5.2f * x) * cosf(10.2f * x); return a->start_value + (int32_t)lrintf((a->end_value - a->start_value) * y);
+}
+static int32_t rg_spring(const lv_anim_t *a){   /* a soft damped wobble: past the mark, back under it a touch, then still */
+    float x = a->duration ? (float)a->act_time / (float)a->duration : 1.f; if(x >= 1.f) return a->end_value;
+    float y = 1.f - expf(-7.f * x) * cosf(7.54f * x); return a->start_value + (int32_t)lrintf((a->end_value - a->start_value) * y);
+}
+static void rg_opa(void){
+    if(g_rg.tkc) lv_obj_set_style_opa_layered(g_rg.tkc, (int)(g_rg.tko * g_rg.t), 0);   /* every tick and the letter ring fade as one layer */
+    for(int i = 0; i < 27; i++) if(g_rg.lab[i]) lv_obj_set_style_opa(g_rg.lab[i], (int)(g_rg.lbo[i] * g_rg.t), 0);
+    for(int i = 0; i < 2; i++) if(g_rg.en[i]) lv_obj_set_style_opa(g_rg.en[i], g_rg.big ? (int)(255 * g_rg.t) : 0, 0);
+}
+static void rg_vis(void){   /* thumb, pill, ticks, letter markers for the current window */
+    if(!g_rg.sb->thm || !g_rg.sb->trk || !g_rg.dot) return;
+    float half = rg_half(), ac = -half + 2 * half * g_rg.u; g_rg.ac = ac;
+    { float a1 = ac - 6, a2 = ac + 6; int s1 = (int)lrintf(a1 < 0 ? 360 + a1 : a1) % 360, s2 = (int)lrintf(a2 < 0 ? 360 + a2 : a2) % 360;
+      lv_arc_set_bg_angles(g_rg.sb->thm, s1, s2);
+      rg_trk_ang((int)lrintf(-half < 0 ? 360 - half : -half) % 360, (int)lrintf(half) % 360); }
+    float lo = g_rg.c - g_rg.w / 2, mx = (float)g_rg.mx;
+    float kmin = (lo * mx - g_rg.hh) / g_rg.rh, kmax = ((lo + g_rg.w) * mx - g_rg.hh) / g_rg.rh, cnt = kmax - kmin;
+    float lvz = (g_rg.z - .25f) / .5f; lvz = lvz < 0 ? 0 : lvz > 1 ? 1 : lvz;   /* 0 = ticks only (zoomed in on one letter), 1 = letter markers only (zoomed out) */
+    lvz = 0.f;   /* no floating letters: the arc carries thick lines where each letter starts, and the circle on the left names the letter */
+    g_rg.tko = 255.f;
+    int ti = 0, cl = -1, cx = S(250);   /* a thick tick where each letter starts, in proportion to the list; each is a small rectangle turned by a fractional angle about the screen centre, so it sits exactly on the arc */
+    { int kc = rg_kof(g_rg.frac); if(kc < 0) kc = 0; if(kc >= g_rg.n) kc = g_rg.n - 1; if(g_rg.n){ char ch[2]; letter_of(g_rg.title(kc), ch); cl = ch[0] == '#' ? 26 : ch[0] - 'A'; } }
+    int cir_on = 0; float cir_a = 0;
+    for(int l = 0; l < 27 && ti < 40; l++){
+        if(g_rg.lst[l] < 0 || !g_rg.big || g_rg.lend[l] - g_rg.lst[l] + 1 <= 50) continue; float u = (rg_fk(g_rg.lst[l]) - lo) / g_rg.w; if(u < 0 || u > 1) continue;   /* a letter only gets a tick once it holds more than 50 */
+        float a = -half + 2 * half * u; int cur = (l == cl), rin = S(cur ? 209 : 225), rout = S(243), len = rout - rin, h = S(5); lv_obj_t *t = g_rg.tk[ti];
+        g_rg.tu[ti] = u; g_rg.tang[ti] = a; g_rg.trin[ti] = rin; g_rg.tlen[ti] = len; g_rg.thh = h; (void)cx; lv_obj_set_style_opa(t, 255, 0); { uint32_t tr = K_SBTRK; int rr = (tr >> 16 & 255) + 38, gg = (tr >> 8 & 255) + 38, bb = (tr & 255) + 38; if(rr > 255) rr = 255; if(gg > 255) gg = 255; if(bb > 255) bb = 255; lv_obj_set_style_bg_color(t, cur ? C(K_LIGHT) : C((uint32_t)(rr << 16 | gg << 8 | bb)), 0); }   /* the other ticks: a touch brighter than the arc itself */ if(cur) lv_obj_move_foreground(t);   /* dim ticks are a solid grey, not see-through, so bunched ones never show each other; only the whole layer fades */
+        if(cur){ cir_on = 1; cir_a = a; }
+        lv_obj_remove_flag(t, LV_OBJ_FLAG_HIDDEN); ti++;
+    }
+    for(int i = ti; i < 40; i++) lv_obj_add_flag(g_rg.tk[i], LV_OBJ_FLAG_HIDDEN);
+    g_rg.tn = ti;
+    if(g_rg.cir){   /* the letter, small, in an outlined circle at the inner end of the tick you are on */
+        if(0 && cir_on){ float qx, qy; rg_pt(cir_a, 194.f, &qx, &qy); int d = S(28); lv_obj_set_pos(g_rg.cir, S(qx) - d / 2, S(qy) - d / 2); lv_obj_remove_flag(g_rg.cir, LV_OBJ_FLAG_HIDDEN);
+            if(cl >= 0 && cl != g_rg.cil_l){ char sl[2] = { cl == 26 ? '#' : (char)('A' + cl), 0 }; lv_label_set_text(g_rg.cil, sl); g_rg.cil_l = cl; } }
+        else lv_obj_add_flag(g_rg.cir, LV_OBJ_FLAG_HIDDEN); }
+    for(int l = 0; l < 27; l++){
+        g_rg.lbo[l] = 0; if(g_rg.lst[l] < 0 || lvz <= 0) continue;
+        float u = (rg_fk(g_rg.lst[l]) - lo) / g_rg.w; if(u < 0 || u > 1) continue;
+        float a = -half + 2 * half * u, x, y; rg_pt(a, 202.f, &x, &y); lv_obj_set_pos(g_rg.lab[l], S(x - 10), S(y - 9)); g_rg.lbo[l] = 255.f * lvz;
+    }
+    for(int i = 0; i < 2; i++){ float ex, ey, ea = (i ? half : -half) + (i ? 1.5f : -1.5f); rg_pt(ea, 229.5f, &ex, &ey); int w = S(27), h = S(9); lv_obj_t *e = g_rg.en[i];   /* a bar across the arc, turned with it, its outer edge flush with the arc's outer edge */
+        lv_obj_set_style_bg_color(e, C(K_SBTHM), 0); (void)w; (void)h; g_rg.eang[i] = ea; g_rg.ecx[i] = S(ex); g_rg.ecy[i] = S(ey); }
+    rg_place(1.f); rg_mkplace();
+    rg_opa();
+    float px, py; rg_pt(ac, 230.f, &px, &py); g_rg.thx = px; g_rg.thy = py;   /* the line ends on the thumb */
+    float by = 250.f, bx = 46.f - (1.f - g_rg.t) * 100.f;   /* the letter sits in a circle on the left edge, level with the middle of the screen, and slides in from off the left side */
+    int kt = rg_kof(g_rg.frac); if(kt < 0) kt = 0; if(kt >= g_rg.n) kt = g_rg.n - 1;
+    if(g_rg.n){ char l[2]; letter_of(g_rg.title(kt), l); if(strcmp(lv_label_get_text(g_rg.pl), l)){ lv_label_set_text(g_rg.pl, l); pulse(g_rg.pill, 38); }
+        int cli = l[0] == '#' ? 26 : l[0] - 'A'; g_rg.pk = (cli >= 0 && cli < 27 && g_rg.lst[cli] >= 0 && g_rg.lend[cli] - g_rg.lst[cli] + 1 > 50) ? 1.f : 0.f; }
+    (void)bx; (void)by;   /* the bubble's position comes from its spring (rg_pill_tick) */   /* on the line from the middle of the screen to the thumb, well inside the finger */
+    float tx, ty; rg_pt(ac, 236.f, &tx, &ty); (void)tx; (void)ty;
+    g_rg.lp[1] = (lv_point_precise_t){ S(px), S(py) };
+}
+static void rg_refresh(void);
+static void rg_fade(void *o, int32_t v){   /* 0..255: the track opens, the finger ring / line / pill show, the island and mini player step out of the way */
+    (void)o; g_rg.t = v / 255.f;
+    if(g_rg.dot && lv_obj_is_valid(g_rg.dot)){ lv_obj_set_style_opa(g_rg.dot, v, 0); lv_obj_set_style_opa(g_rg.ln, v, 0); lv_obj_set_style_opa(g_rg.pill, (int)(v * (g_rg.pk > .5f ? 1.f : 0.f)), 0); if(g_rg.ln2) lv_obj_set_style_opa(g_rg.ln2, (int)(v * 2 / 5 * (g_rg.pk > .5f ? 1.f : 0.f)), 0); if(g_rg.shd) lv_obj_set_style_opa(g_rg.shd, v, 0); }
+    rg_refresh();
+}
+static void rg_refresh(void){
+    { float f = g_rg.big ? (g_rg.te - .15f) / .15f : 0.f; if(f < 0) f = 0; if(f > 1) f = 1;   /* the islands step aside only for a big arc, and come back once it has cleared them */
+      int up = -(int)lrintf(S(130) * f), dn = -up;
+      for(int i = 0; i < 8; i++){ lv_obj_t *c = g_isls[i].p; if(c && lv_obj_is_valid(c)) lv_obj_set_style_translate_y(c, up, 0); c = g_minis[i].p; if(c && lv_obj_is_valid(c)) lv_obj_set_style_translate_y(c, dn, 0); }
+      for(int i = 0; i < g_isl_nk; i++){ lv_obj_t *c = g_isl_kid[i]; if(c && lv_obj_is_valid(c)) lv_obj_set_style_translate_y(c, up, 0); } }
+    if(g_rg.sc && g_rg.on) rg_vis();
+    else if(g_rg.sc){
+        rg_follow(); rg_opa();
+        if(g_rg.sb->thm && g_rg.sb->trk){   /* released: the track and the thumb shrink smoothly back to the short bar where the list now is */
+            float half = rg_half(), L0 = 12.f, Le = g_rg.sb->tl > 0 ? g_rg.sb->tl : 12.f, fe = g_rg.frac;
+            float ae = -28.f + (56.f - Le) * fe + Le / 2, ac = ae + (g_rg.ac - ae) * g_rg.te, Lt = Le + (L0 - Le) * g_rg.te;
+            float a1 = ac - Lt / 2, a2 = ac + Lt / 2; int s1 = (int)lrintf(a1 < 0 ? 360 + a1 : a1) % 360, s2 = (int)lrintf(a2 < 0 ? 360 + a2 : a2) % 360;
+            lv_arc_set_bg_angles(g_rg.sb->thm, s1, s2);
+            rg_trk_ang((int)lrintf(-half < 0 ? 360 - half : -half) % 360, (int)lrintf(half) % 360);
+            if(g_rg.te == 0.f && g_rg.t == 0.f){ rg_trk_ang(332, 28); sb_set(g_rg.sb, fe, g_rg.view); }
+        } }
+}
+static void rg_geo(void *o, int32_t v){ (void)o; g_rg.te = v / 1000.f; rg_refresh(); }
+static void rg_run(int to){
+    { lv_anim_delete(&g_rg, rg_geo); lv_anim_t g; lv_anim_init(&g); lv_anim_set_var(&g, &g_rg); lv_anim_set_exec_cb(&g, rg_geo); lv_anim_set_values(&g, (int)lrintf(g_rg.te * 1000.f), to ? 1000 : 0); lv_anim_set_duration(&g, to ? 1000 : (g_rg.H > 90.f ? 1150 : g_rg.H > 60.f ? 900 : 700)); lv_anim_set_path_cb(&g, to ? rg_spring : rg_spring2);   /* a long arc takes its time to come back */ lv_anim_start(&g); }   /* the arc springs a little past its size, then settles */
+    lv_anim_delete(&g_rg, rg_fade); lv_anim_t a; lv_anim_init(&a); lv_anim_set_var(&a, &g_rg); lv_anim_set_exec_cb(&a, rg_fade);
+    lv_anim_set_values(&a, (int)lrintf(g_rg.t * 255.f), to); lv_anim_set_duration(&a, to ? 190 : 260); lv_anim_set_path_cb(&a, lv_anim_path_ease_out); lv_anim_start(&a);
+    if(g_rg.sb->thm){ lv_anim_delete(g_rg.sb->thm, thm_exec); lv_anim_t b; lv_anim_init(&b); lv_anim_set_var(&b, g_rg.sb->thm); lv_anim_set_exec_cb(&b, thm_exec);
+        lv_anim_set_values(&b, lv_obj_get_style_arc_width(g_rg.sb->thm, LV_PART_MAIN), to ? S(28) : S(16)); lv_anim_set_duration(&b, 170); lv_anim_set_path_cb(&b, lv_anim_path_ease_out); lv_anim_start(&b); }
+}
+static void rg_ev(lv_event_t *e){
+    lv_event_code_t c = lv_event_get_code(e); lv_indev_t *in = lv_indev_active(); if(!in || !g_rg.sc || !g_rg.dot) return;
+    if(c == LV_EVENT_RELEASED || c == LV_EVENT_PRESS_LOST){
+        if(!g_rg.on) return; g_rg.on = 0;
+        rg_run(0); mk_drop_start();
+        int mx = g_rg.mx > 2 ? g_rg.mx : 1; g_rg.frac = lv_obj_get_scroll_y(g_rg.sc) / (float)mx;
+        return; }
+    if(c != LV_EVENT_PRESSED && c != LV_EVENT_PRESSING) return;
+    lv_point_t p; lv_indev_get_point(in, &p);
+    int mx = (int)lv_obj_get_scroll_bottom(g_rg.sc) + (int)lv_obj_get_scroll_y(g_rg.sc); if(mx <= 2) return;
+    float raw = rg_ang_raw(p), hh = g_rg.H;
+    if(c == LV_EVENT_PRESSED || fabsf(raw) <= hh) g_rg.side = raw < 0 ? -1 : 1;   /* inside the arc the thumb is exactly where the line from the centre through the finger crosses it; past an end it waits at that end */
+    float ang = fabsf(raw) <= hh ? raw : g_rg.side * hh, u = (ang + hh) / (2.f * hh);
+    uint32_t now = lv_tick_get();
+    if(c == LV_EVENT_PRESSED){
+        g_rg.on = 1; g_thr.n = 0; lv_anim_delete(NULL, thr_exec);
+        g_rg.fx = g_rg.ffx = p.x / 0.72f; g_rg.fy = g_rg.ffy = p.y / 0.72f; g_rg.fvx = g_rg.fvy = 0; g_rg.pvx = g_rg.pvy = 0; g_rg.pxs = g_rg.fx - 160.f; g_rg.pys = g_rg.fy - 37.f; g_rg.pt = now; if(!g_rg.ptm) g_rg.ptm = lv_timer_create(rg_pill_tick, 16, NULL); g_rg.mx = mx; g_rg.v = 0; g_rg.travel = 0; g_rg.pms = now; g_rg.lastraw = raw; g_rg.lastms = now; g_rg.u = u;
+        g_rg.frac = lv_obj_get_scroll_y(g_rg.sc) / (float)mx; g_rg.mku = g_rg.frac; { float Le = g_rg.sb->tl > 0 ? g_rg.sb->tl : 12.f; g_rg.mkae = -28.f + (56.f - Le) * g_rg.frac + Le / 2; } g_rg.mkt0 = now; { int kc = rg_kof(g_rg.frac); if(kc < 0) kc = 0; if(kc >= g_rg.n) kc = g_rg.n - 1; if(g_rg.n && g_rg.mkl){ char ch[2]; letter_of(g_rg.title(kc), ch); lv_label_set_text(g_rg.mkl, ch); if(g_rg.mkl2) lv_label_set_text(g_rg.mkl2, ch); } } if(g_rg.mkc) lv_obj_set_style_opa_layered(g_rg.mkc, g_rg.big ? 255 : 0, 0);   /* remember where the list was */
+        for(int l = 0; l < 27; l++){ g_rg.lst[l] = -1; g_rg.lend[l] = -1; }
+        for(int k = 0; k < g_rg.n; k++){ char ch[2]; letter_of(g_rg.title(k), ch); int l = ch[0] == '#' ? 26 : ch[0] - 'A'; if(l >= 0 && l < 27){ if(g_rg.lst[l] < 0) g_rg.lst[l] = k; g_rg.lend[l] = k; } }
+        { int kc = rg_kof(g_rg.frac); if(kc < 0) kc = 0; if(kc >= g_rg.n) kc = g_rg.n - 1; char ch[2]; letter_of(g_rg.title(kc), ch); g_rg.L = ch[0] == '#' ? 26 : ch[0] - 'A'; if(g_rg.L < 0 || g_rg.L > 26) g_rg.L = 0; }
+        g_rg.z = 1;   /* no speed zoom: the track is always the whole list, A at the top, Z at the bottom */
+        lv_obj_move_foreground(g_rg.ln); lv_obj_move_foreground(g_rg.ln2); lv_obj_move_foreground(g_rg.dot); lv_obj_move_foreground(g_rg.en[0]); lv_obj_move_foreground(g_rg.en[1]); lv_obj_move_foreground(g_rg.sb->thm); lv_obj_move_foreground(g_rg.pill); if(g_rg.cnt) lv_obj_move_foreground(g_rg.cnt); g_rg.pnk = 1.f; lv_anim_delete(&g_rg, mk_drop_exec); mk_pop_start(); rg_run(255);   /* the letter bubble is above everything, the thumb above the line and the end marks */   /* the thumb sits above the line and the end marks, so the line seems to tuck under it */
+    }
+    uint32_t dt = now - g_rg.lastms; if(dt < 1) dt = 1;
+    float d = raw - g_rg.lastraw; if(d > 180.f) d -= 360.f; if(d < -180.f) d += 360.f;
+    if(c == LV_EVENT_PRESSING){ float inst = fabsf(d) / dt * 1000.f; float kk = 1.f - powf(.75f, dt / 33.f); g_rg.v += (inst - g_rg.v) * kk; }   /* deg/s, smoothed */
+    g_rg.travel += fabsf(d); g_rg.lastraw = raw; g_rg.lastms = now; g_rg.u = u;
+    /* zoom: slow = the window is the letter you are in (its first song at the top, its last at the bottom); fast = the whole list, A at the top, Z at the bottom */
+    float lo_l = 0, hi_l = 1;
+    { int a0 = g_rg.lst[g_rg.L], a1 = g_rg.lend[g_rg.L]; if(a0 < 0){ a0 = 0; a1 = g_rg.n - 1; }
+      float f0 = rg_fk(a0), f1 = rg_fk(a1), mn = 12.f * g_rg.rh / g_rg.mx; if(f1 - f0 < mn){ float m = (f0 + f1) / 2; f0 = m - mn / 2; f1 = m + mn / 2; }
+      lo_l = f0 < 0 ? 0 : f0; hi_l = f1 > 1.f ? 1.f : f1; }
+    if(g_rg.z > .92f){ int kc = rg_kof(g_rg.frac); if(kc < 0) kc = 0; if(kc >= g_rg.n) kc = g_rg.n - 1; char ch[2]; letter_of(g_rg.title(kc), ch); int l = ch[0] == '#' ? 26 : ch[0] - 'A'; if(l >= 0 && l < 27) g_rg.L = l; }   /* fully zoomed out: the letter follows the list, then it is locked once you slow down */
+    { float wl = hi_l - lo_l; if(wl < .002f) wl = .002f; g_rg.w = expf((1.f - g_rg.z) * logf(wl)); if(g_rg.w > 1.f) g_rg.w = 1.f;
+      g_rg.c = (lo_l + hi_l) / 2 * (1.f - g_rg.z) + .5f * g_rg.z; if(g_rg.c < g_rg.w / 2) g_rg.c = g_rg.w / 2; if(g_rg.c > 1 - g_rg.w / 2) g_rg.c = 1 - g_rg.w / 2; }
+    g_rg.frac = g_rg.c + (u - .5f) * g_rg.w; if(g_rg.frac < 0) g_rg.frac = 0; if(g_rg.frac > 1) g_rg.frac = 1;
+    lv_obj_scroll_to_y(g_rg.sc, (int)(g_rg.frac * g_rg.mx), LV_ANIM_OFF);
+    g_rg.fx = p.x / 0.72f; g_rg.fy = p.y / 0.72f; rg_vis();
+    float fx = p.x / 0.72f, fy = p.y / 0.72f; lv_obj_set_pos(g_rg.dot, S(fx - 20), S(fy - 20));
+    g_rg.lp[0] = (lv_point_precise_t){ S(fx), S(fy) }; lv_line_set_points(g_rg.ln, g_rg.lp, 2);
+}
+static void rg_make(lv_obj_t *root, lv_obj_t *z, lv_obj_t *sc, sb_t *sb, int n, int rh, int hh, float vh, float view, const char *(*title)(int), float tot){
+    memset(&g_rg, 0, sizeof g_rg); g_rg.sc = sc; g_rg.sb = sb; g_rg.n = n; g_rg.rh = rh; g_rg.hh = hh; g_rg.vh = vh; g_rg.view = view; g_rg.title = title;
+    g_rg.H = tot / 2; g_rg.big = g_rg.H > 40.f;   /* only a list long enough to open the arc moves the islands and shows the pin */   /* the open angle grows with the list */
+    g_rg.tkc = lv_obj_create(root); lv_obj_remove_style_all(g_rg.tkc); lv_obj_set_size(g_rg.tkc, S(500), S(500)); lv_obj_set_pos(g_rg.tkc, 0, 0); lv_obj_remove_flag(g_rg.tkc, LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_SCROLLABLE); lv_obj_set_style_opa_layered(g_rg.tkc, 0, 0);
+    for(int i = 0; i < 40; i++){ lv_obj_t *t = R_(g_rg.tkc, 0, 0, 18, 5, 0, K_LIGHT, LV_OPA_COVER); g_rg.tk[i] = t; lv_obj_remove_flag(t, LV_OBJ_FLAG_CLICKABLE); lv_obj_add_flag(t, LV_OBJ_FLAG_HIDDEN); }
+    g_rg.mkc = lv_obj_create(g_rg.tkc); lv_obj_remove_style_all(g_rg.mkc); lv_obj_set_size(g_rg.mkc, S(500), S(500)); lv_obj_set_pos(g_rg.mkc, 0, 0); lv_obj_remove_flag(g_rg.mkc, LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_SCROLLABLE);   /* the pin is one layer: stem and head fade together */
+    g_rg.mk = R_(g_rg.mkc, 0, 0, 30, 3, 0, 0xa0a0a0, LV_OPA_COVER); lv_obj_remove_flag(g_rg.mk, LV_OBJ_FLAG_CLICKABLE); g_rg.mkd = R_(g_rg.mkc, 0, 0, 22, 22, 11, K_LIGHT, LV_OPA_COVER); lv_obj_remove_flag(g_rg.mkd, LV_OBJ_FLAG_CLICKABLE); g_rg.mkl = T_(g_rg.mkd, "A", 13, 700, K_INK, LV_OPA_COVER, 0, 2, 22, 16, LV_TEXT_ALIGN_CENTER); g_rg.mkl2 = T_(g_rg.mkd, "A", 13, 700, K_INK, LV_OPA_COVER, 0.7f, 2, 22, 16, LV_TEXT_ALIGN_CENTER); lv_obj_set_style_transform_pivot_x(g_rg.mkd, S(11), 0); lv_obj_set_style_transform_pivot_y(g_rg.mkd, S(11), 0);   /* a second copy a pixel over: bolder */   /* the head is never turned, so its letter always reads upright */
+    g_rg.cir = R_(g_rg.tkc, 0, 0, 28, 28, 14, K_LIGHT, 0); lv_obj_remove_flag(g_rg.cir, LV_OBJ_FLAG_CLICKABLE); lv_obj_set_style_border_width(g_rg.cir, S(2), 0); lv_obj_set_style_border_color(g_rg.cir, C(K_LIGHT), 0); lv_obj_set_style_border_opa(g_rg.cir, LV_OPA_COVER, 0); lv_obj_add_flag(g_rg.cir, LV_OBJ_FLAG_HIDDEN);
+    g_rg.cil = T_(g_rg.cir, "A", 14, 700, K_LIGHT, LV_OPA_COVER, 0, 2, 24, 18, LV_TEXT_ALIGN_CENTER); g_rg.cil_l = 0;
+    for(int l = 0; l < 27; l++){ char s[2] = { l == 26 ? '#' : (char)('A' + l), 0 }; g_rg.lab[l] = T_(root, s, 14, 700, K_LIGHT, LV_OPA_COVER, 0, 0, 20, 18, LV_TEXT_ALIGN_CENTER); lv_obj_remove_flag(g_rg.lab[l], LV_OBJ_FLAG_CLICKABLE); lv_obj_set_style_opa(g_rg.lab[l], 0, 0); }
+    for(int i = 0; i < 2; i++){ g_rg.en[i] = R_(root, 0, 0, 27, 9, 0, 0xffffff, LV_OPA_COVER); lv_obj_remove_flag(g_rg.en[i], LV_OBJ_FLAG_CLICKABLE); lv_obj_set_style_opa(g_rg.en[i], 0, 0); }   /* white circles cap the two ends of the opened arc */
+    g_rg.ln = lv_line_create(root); lv_obj_remove_flag(g_rg.ln, LV_OBJ_FLAG_CLICKABLE); lv_obj_set_pos(g_rg.ln, 0, 0);
+    lv_obj_set_style_line_width(g_rg.ln, S(5), 0); lv_obj_set_style_line_color(g_rg.ln, C(K_LIGHT), 0); lv_obj_set_style_line_rounded(g_rg.ln, true, 0);
+    g_rg.lp[0] = g_rg.lp[1] = (lv_point_precise_t){ 0, 0 }; lv_line_set_points(g_rg.ln, g_rg.lp, 2);
+    g_rg.shd = lv_arc_create(root); lv_obj_remove_style_all(g_rg.shd); lv_obj_set_size(g_rg.shd, S(492), S(492)); lv_obj_set_pos(g_rg.shd, S(250) - S(492) / 2, S(250) - S(492) / 2); lv_arc_set_rotation(g_rg.shd, 0); lv_arc_set_range(g_rg.shd, 0, 1); lv_arc_set_value(g_rg.shd, 0);
+    lv_obj_set_style_arc_width(g_rg.shd, S(20), LV_PART_MAIN); lv_obj_set_style_arc_rounded(g_rg.shd, true, LV_PART_MAIN); lv_obj_set_style_arc_color(g_rg.shd, C(0x000000), LV_PART_MAIN); lv_obj_set_style_arc_opa(g_rg.shd, 120, LV_PART_MAIN); lv_obj_remove_flag(g_rg.shd, LV_OBJ_FLAG_CLICKABLE); lv_obj_set_style_opa(g_rg.shd, 0, 0); lv_arc_set_bg_angles(g_rg.shd, 332, 28);
+    lv_obj_move_to_index(g_rg.shd, lv_obj_get_index(sb->trk));   /* just under the track: a thin dark edge hugging the arc */
+    g_rg.cnt = T_(root, "", 26, 700, K_LIGHT, LV_OPA_COVER, 100, 436, 300, 36, LV_TEXT_ALIGN_CENTER); lv_obj_remove_flag(g_rg.cnt, LV_OBJ_FLAG_CLICKABLE); lv_obj_set_style_opa(g_rg.cnt, 0, 0);   /* where the bottom island sits: your place among this letter's songs, shown while you scrub fast */
+    if(g_cnt_tm) lv_timer_delete(g_cnt_tm); g_cnt_tm = lv_timer_create(cnt_tick, 50, NULL);
+    g_rg.ln2 = lv_line_create(root); lv_obj_remove_flag(g_rg.ln2, LV_OBJ_FLAG_CLICKABLE); lv_obj_set_pos(g_rg.ln2, 0, 0); lv_obj_set_style_line_width(g_rg.ln2, S(4), 0); lv_obj_set_style_line_color(g_rg.ln2, C(K_LIGHT), 0); lv_obj_set_style_line_rounded(g_rg.ln2, true, 0); lv_obj_set_style_opa(g_rg.ln2, 0, 0);
+    g_rg.lp2[0] = g_rg.lp2[1] = (lv_point_precise_t){ 0, 0 }; lv_line_set_points(g_rg.ln2, g_rg.lp2, 2);
+    g_rg.pill = R_(root, 0, 0, 84, 74, 37, K_LIGHT, LV_OPA_COVER); lv_obj_remove_flag(g_rg.pill, LV_OBJ_FLAG_CLICKABLE);
+    g_rg.pl = T_(g_rg.pill, "A", 46, 700, K_INK, LV_OPA_COVER, 0, 0, 84, 74, LV_TEXT_ALIGN_CENTER);
+    g_rg.dot = R_(root, 0, 0, 40, 40, 20, K_LIGHT, 150); lv_obj_remove_flag(g_rg.dot, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_set_style_border_width(g_rg.dot, S(3), 0); lv_obj_set_style_border_color(g_rg.dot, C(K_LIGHT), 0);
+    lv_obj_set_style_opa(g_rg.dot, 0, 0); lv_obj_set_style_opa(g_rg.ln, 0, 0); lv_obj_set_style_opa(g_rg.pill, 0, 0);
+    lv_obj_add_event_cb(z, rg_ev, LV_EVENT_ALL, NULL);
+}
+static void rg_reset_ui(void){   /* the ring's screen is going away: stop its animations and put the islands back */
+    lv_anim_delete(&g_rg, rg_fade); lv_anim_delete(&g_rg, rg_geo);
+    for(int i = 0; i < 8; i++){ if(g_isls[i].p && lv_obj_is_valid(g_isls[i].p)){ lv_obj_set_style_opa(g_isls[i].p, 255, 0); lv_obj_set_style_translate_y(g_isls[i].p, 0, 0); } if(g_minis[i].p && lv_obj_is_valid(g_minis[i].p)){ lv_obj_set_style_opa(g_minis[i].p, 255, 0); lv_obj_set_style_translate_y(g_minis[i].p, 0, 0); } }
+    for(int i = 0; i < g_isl_nk; i++){ lv_obj_t *c = g_isl_kid[i]; if(c && lv_obj_is_valid(c)){ lv_obj_set_style_opa(c, 255, 0); lv_obj_set_style_translate_y(c, 0, 0); } }
+    memset(&g_rg, 0, sizeof g_rg);
+}
+static void genres_ring_del(lv_event_t *e){ if(g_rg.sc == lv_event_get_target(e)) rg_reset_ui(); }
+static const char *rg_genre_title(int k){ return alist_name(k); }
+static void genres_ring(lv_obj_t *root, lv_obj_t *sc, lv_obj_t *zone){   /* the same ring on Genres: a short list opens a short arc, never shorter than the stock bar */
+    memset(&g_rg, 0, sizeof g_rg); lv_obj_remove_event_cb(zone, sbz_ev);
+    float tot = 56.f + 194.f * fminf(1.f, g_an * 100.f / (2000.f * 70.f)); if(tot < 56.f) tot = 56.f;
+    rg_make(root, zone, sc, &g_asb, g_an, 100, 0, 160.f, g_aview, rg_genre_title, tot);
+    lv_obj_add_event_cb(sc, genres_ring_del, LV_EVENT_DELETE, NULL);
+}
 static void songs_build(lv_obj_t *root){
     int n = D->n_dial; if(n > DIAL_MAX) n = DIAL_MAX;
     g_sn = D->n_songs < SL_MAX ? D->n_songs : SL_MAX;
@@ -2171,8 +2491,9 @@ static void songs_build(lv_obj_t *root){
     T_(sc, tr("All songs"), 26, 700, 0xffffff, LV_OPA_COVER, 76, 348, 300, 30, LV_TEXT_ALIGN_LEFT);   /* the same header style as "Top songs" / "Albums" on an artist page */
     R_(sc, 0, SL_HH + g_sn * SL_H + 90, 4, 4, 0, 0, LV_OPA_TRANSP);
     g_sview = fmaxf(.1f, fminf(1.f, 370.f / fmaxf(370.f, SL_HH + g_sn * SL_H)));
-    memset(&g_ssb, 0, sizeof g_ssb); sb_make(root, &g_ssb); sb_zone(root, sc); sb_set(&g_ssb, 0, g_sview);
-    lv_obj_add_event_cb(sc, ssc_scroll_cb, LV_EVENT_SCROLL, NULL);
+    memset(&g_ssb, 0, sizeof g_ssb); sb_make(root, &g_ssb); { lv_obj_t *zz = sb_zone(root, sc); memset(&g_rg, 0, sizeof g_rg); if(g_sn > 300){ lv_obj_remove_event_cb(zz, sbz_ev); float tot = 110.f + 140.f * (g_sn - 300) / 1700.f; if(tot > 320.f) tot = 320.f; rg_make(root, zz, sc, &g_ssb, g_sn, SL_H, SL_HH, 185.f, g_sview, rg_song_title, tot); } }   /* the ring only on a big library; a short one keeps the plain bar */ sb_set(&g_ssb, 0, g_sview);
+    lv_obj_remove_flag(sc, LV_OBJ_FLAG_SCROLL_MOMENTUM); memset(&g_thr, 0, sizeof g_thr);
+    lv_obj_add_event_cb(sc, ssc_scroll_cb, LV_EVENT_SCROLL, NULL); lv_obj_add_event_cb(sc, ssc_press_cb, LV_EVENT_PRESSED, NULL); lv_obj_add_event_cb(sc, ssc_end_cb, LV_EVENT_SCROLL_END, NULL);
     ssc_sync();
 }
 static void hub_build(void){
@@ -3018,6 +3339,129 @@ static void usb_build(void){
 }
 void u2_usb_refresh(void){ if(g_uroot) usb_build(); }
 void u2_usb_create(lv_obj_t *root){ g_uroot = root; usb_build(); }
+
+/* ---- Settings (ours): a black page with diskOS settings, SSH, Battery, Power off, Restart -----------------------------------------------------
+ * Battery keeps a day of history: the charge every 30 minutes from midnight (48 points) and, for each half hour, which programs used the CPU
+ * (their share of the CPU time is the stand-in for their share of the drain: the player has no per-program power meter). */
+#include <sys/reboot.h>
+#include <unistd.h>
+#include <dirent.h>
+#include <time.h>
+#define BH_FILE "/usr/data/ui2_batt.hist"
+#define BH_NP 6
+typedef struct { char n[16]; uint32_t t; } bp_t;
+static int g_bh[48], g_bh_day = -1, g_bh_slot = -1; static bp_t g_bp[48][BH_NP]; static bp_t g_bacc[24]; static int g_bnacc;
+static lv_obj_t *g_sroot; static int g_spage, g_bmode, g_bsel = -1;
+static void bh_save(void){
+    char tmp[64]; snprintf(tmp, sizeof tmp, "%s.tmp", BH_FILE); FILE *f = fopen(tmp, "w"); if(!f) return;
+    fprintf(f, "%d\n", g_bh_day); for(int i = 0; i < 48; i++){ fprintf(f, "S %d %d\n", i, g_bh[i]); for(int k = 0; k < BH_NP; k++) if(g_bp[i][k].t) fprintf(f, "P %d %s %u\n", i, g_bp[i][k].n, g_bp[i][k].t); }
+    fclose(f); rename(tmp, BH_FILE);
+}
+static void bh_reset(int day){ g_bh_day = day; for(int i = 0; i < 48; i++) g_bh[i] = -1; memset(g_bp, 0, sizeof g_bp); g_bnacc = 0; memset(g_bacc, 0, sizeof g_bacc); }
+static void bh_load(int day){
+    bh_reset(day); FILE *f = fopen(BH_FILE, "r"); if(!f) return; char ln[96]; int d = -1; if(fgets(ln, sizeof ln, f)) d = atoi(ln);
+    if(d != day){ fclose(f); return; }
+    while(fgets(ln, sizeof ln, f)){ int i, v; char nm[40]; unsigned t;
+        if(sscanf(ln, "S %d %d", &i, &v) == 2 && i >= 0 && i < 48) g_bh[i] = v;
+        else if(sscanf(ln, "P %d %15s %u", &i, nm, &t) == 3 && i >= 0 && i < 48){ for(int k = 0; k < BH_NP; k++) if(!g_bp[i][k].t){ snprintf(g_bp[i][k].n, sizeof g_bp[i][k].n, "%s", nm); g_bp[i][k].t = t; break; } } }
+    fclose(f);
+}
+static void bh_acc_add(const char *nm, uint32_t t){ if(!t) return; for(int i = 0; i < g_bnacc; i++) if(!strcmp(g_bacc[i].n, nm)){ g_bacc[i].t += t; return; } if(g_bnacc < 24){ snprintf(g_bacc[g_bnacc].n, sizeof g_bacc[0].n, "%s", nm); g_bacc[g_bnacc++].t = t; } }
+static void bh_sample_cpu(void){   /* one look at /proc: what each program used since the last look */
+    static struct { int pid; uint32_t t; } prev[160]; static int np; struct { int pid; uint32_t t; } cur[160]; int nc = 0;
+    DIR *d = opendir("/proc"); if(!d) return; struct dirent *e;
+    while((e = readdir(d)) && nc < 160){ int pid = atoi(e->d_name); if(pid <= 0) continue; char p[48], b[400]; snprintf(p, sizeof p, "/proc/%d/stat", pid); FILE *f = fopen(p, "r"); if(!f) continue;
+        size_t n = fread(b, 1, sizeof b - 1, f); fclose(f); b[n] = 0; char *a = strchr(b, '('), *z = strrchr(b, ')'); if(!a || !z) continue; *z = 0; char nm[16]; snprintf(nm, sizeof nm, "%s", a + 1);
+        unsigned long ut = 0, st = 0; if(sscanf(z + 2, "%*c %*d %*d %*d %*d %*d %*u %*u %*u %*u %*u %lu %lu", &ut, &st) != 2) continue;
+        uint32_t t = (uint32_t)(ut + st); cur[nc].pid = pid; cur[nc].t = t; nc++;
+        for(int i = 0; i < np; i++) if(prev[i].pid == pid){ if(t > prev[i].t) bh_acc_add(nm, t - prev[i].t); break; } }
+    closedir(d); memcpy(prev, cur, sizeof(cur[0]) * nc); np = nc;
+}
+static void bh_close_slot(int slot){   /* the half hour is over: keep its biggest six programs */
+    if(slot < 0 || slot >= 48) return; for(int a = 0; a < g_bnacc; a++) for(int b = a + 1; b < g_bnacc; b++) if(g_bacc[b].t > g_bacc[a].t){ bp_t x = g_bacc[a]; g_bacc[a] = g_bacc[b]; g_bacc[b] = x; }
+    memset(g_bp[slot], 0, sizeof g_bp[slot]); for(int k = 0; k < BH_NP && k < g_bnacc; k++) g_bp[slot][k] = g_bacc[k]; g_bnacc = 0; memset(g_bacc, 0, sizeof g_bacc);
+}
+static void bh_tick(lv_timer_t *t){
+    (void)t; if(!D) return; time_t tt = time(NULL); struct tm tm; localtime_r(&tt, &tm); int day = tm.tm_year * 400 + tm.tm_yday, slot = (tm.tm_hour * 60 + tm.tm_min) / 30;
+    if(g_bh_day < 0) bh_load(day);
+    if(day != g_bh_day){ bh_reset(day); g_bh_slot = -1; }
+    bh_sample_cpu();
+    if(slot != g_bh_slot){ if(g_bh_slot >= 0 && g_bh_slot < slot) bh_close_slot(g_bh_slot); g_bh_slot = slot; if(D->batt >= 0) g_bh[slot] = D->batt; bh_save(); }
+    else if(D->batt >= 0) g_bh[slot] = D->batt;
+}
+static void set_build(void);
+#define FIXHDR_FILE "/usr/data/ui2_fixhdr"
+int u2_fixhdr(void){ return access(FIXHDR_FILE, F_OK) == 0; }   /* the switch: off unless this file exists */
+static void set_fixhdr(lv_event_t *e){ (void)e; if(u2_fixhdr()) unlink(FIXHDR_FILE); else { FILE *f = fopen(FIXHDR_FILE, "w"); if(f){ fputs("1\n", f); fclose(f); } } set_build(); }
+static void set_goto(lv_event_t *e){ g_spage = (int)(intptr_t)lv_event_get_user_data(e); g_bsel = -1; set_build(); }
+static void set_disk(lv_event_t *e){ (void)e; screen_show(SCR_SETTINGS); }
+static void set_ssh(lv_event_t *e){ (void)e; debug_open(); }
+static void pw_go_tick(lv_timer_t *t){ int off = (int)(intptr_t)lv_timer_get_user_data(t); lv_timer_delete(t); sync(); if(off){ reboot(RB_POWER_OFF); (void)!system("poweroff"); } else { reboot(RB_AUTOBOOT); (void)!system("reboot"); } }
+static void pw_yes(lv_event_t *e){ int off = (int)(intptr_t)lv_event_get_user_data(e); lv_timer_t *tm = lv_timer_create(pw_go_tick, 700, (void *)(intptr_t)off); lv_timer_set_repeat_count(tm, 1); }
+static lv_obj_t *g_sconf; static lv_timer_t *g_sconf_tm;
+static void set_conf_close(void){ if(g_sconf_tm){ lv_timer_delete(g_sconf_tm); g_sconf_tm = NULL; } if(g_sconf && lv_obj_is_valid(g_sconf)) lv_obj_delete(g_sconf); g_sconf = NULL; }
+static void set_conf_no(lv_event_t *e){ (void)e; set_conf_close(); }
+static void set_conf_to(lv_timer_t *t){ (void)t; g_sconf_tm = NULL; set_conf_close(); }   /* left alone (or the player slept): it goes away by itself */
+static void set_confirm(lv_event_t *e){
+    int off = (int)(intptr_t)lv_event_get_user_data(e); set_conf_close(); lv_obj_t *v = R_(g_sroot, 0, 0, 500, 500, 0, 0x000000, 235); g_sconf = v; lv_obj_add_flag(v, LV_OBJ_FLAG_CLICKABLE);   /* part of this screen, not a layer above everything: it can never outlive it */
+    T_(v, off ? tr("Power off?") : tr("Restart?"), 34, 700, 0xffffff, LV_OPA_COVER, 50, 140, 400, 44, LV_TEXT_ALIGN_CENTER);
+    T_(v, off ? tr("The player shuts down.") : tr("The whole player restarts."), 22, 500, 0xa0a0a0, LV_OPA_COVER, 50, 196, 400, 30, LV_TEXT_ALIGN_CENTER);
+    lv_obj_t *y = R_(v, 120, 262, 260, 60, 30, 0xff5a4f, LV_OPA_COVER); T_(y, off ? tr("Power off") : tr("Restart"), 24, 700, 0x000000, LV_OPA_COVER, 0, 0, 260, 60, LV_TEXT_ALIGN_CENTER); hit(y, pw_yes, (void *)(intptr_t)off);
+    lv_obj_t *n = R_(v, 120, 336, 260, 60, 30, 0x2a2a2a, LV_OPA_COVER); T_(n, tr("Cancel"), 24, 700, 0xffffff, LV_OPA_COVER, 0, 0, 260, 60, LV_TEXT_ALIGN_CENTER); hit(n, set_conf_no, NULL);
+    g_sconf_tm = lv_timer_create(set_conf_to, 12000, NULL); lv_timer_set_repeat_count(g_sconf_tm, 1);
+}
+static lv_obj_t *set_pill(lv_obj_t *root, int y, const char *txt, lv_event_cb_t cb, void *ud, uint32_t bg, uint32_t fg){
+    lv_obj_t *b = R_(root, 120, y, 260, 54, 27, bg, LV_OPA_COVER); T_(b, txt, 24, 650, fg, LV_OPA_COVER, 0, 0, 260, 54, LV_TEXT_ALIGN_CENTER); hit(b, cb, ud); lv_obj_set_ext_click_area(b, S(4)); return b;
+}
+static lv_obj_t *g_bcur, *g_bbox; static int g_bgx = 60, g_bgw = 380;
+static void bat_fill_box(void){   /* what sits under the graph for the bar the cursor is on */
+    if(!g_bbox || !lv_obj_is_valid(g_bbox)) return; lv_obj_clean(g_bbox); if(g_bsel < 0) return;
+    char h[48]; if(g_bh[g_bsel] >= 0) snprintf(h, sizeof h, "%d:%02d   %d%%", g_bsel / 2, (g_bsel % 2) * 30, g_bh[g_bsel]); else snprintf(h, sizeof h, "%d:%02d   -", g_bsel / 2, (g_bsel % 2) * 30);
+    T_(g_bbox, h, 18, 650, 0xffffff, LV_OPA_COVER, 0, 0, 300, 24, LV_TEXT_ALIGN_CENTER);
+    uint32_t tot = 0; for(int k = 0; k < BH_NP; k++) tot += g_bp[g_bsel][k].t;
+    if(!tot) T_(g_bbox, tr("No program data for this half hour"), 15, 500, 0x808080, LV_OPA_COVER, 0, 28, 300, 20, LV_TEXT_ALIGN_CENTER);
+    for(int k = 0; k < 3 && tot && g_bp[g_bsel][k].t; k++){ int y = 28 + k * 22, pc = (int)(100u * g_bp[g_bsel][k].t / tot); char l[40]; snprintf(l, sizeof l, "%d%%  %s", pc, g_bp[g_bsel][k].n);
+        R_(g_bbox, 50, y + 17, 200, 3, 1, 0x2a2a2a, LV_OPA_COVER); R_(g_bbox, 50, y + 17, 2 * pc > 0 ? 2 * pc : 2, 3, 1, 0x5fd47a, LV_OPA_COVER); T_(g_bbox, l, 14, 600, 0xd0d0d0, LV_OPA_COVER, 50, y - 1, 200, 18, LV_TEXT_ALIGN_LEFT); }
+}
+static void bat_cursor(lv_event_t *e){   /* a finger in the graph drags a thin line; the bar it ends on counts as tapped */
+    lv_event_code_t c = lv_event_get_code(e); if(g_bmode != 1) return; lv_indev_t *in = lv_indev_active(); if(!in) return; lv_point_t p; lv_indev_get_point(in, &p);
+    if(c != LV_EVENT_PRESSED && c != LV_EVENT_PRESSING && c != LV_EVENT_RELEASED) return;
+    float cx = p.x / 0.72f; int i = (int)((cx - g_bgx - 4) / (g_bgw - 8) * 48.f); if(i < 0) i = 0; if(i > 47) i = 47;
+    if(g_bcur && lv_obj_is_valid(g_bcur)){ lv_obj_remove_flag(g_bcur, LV_OBJ_FLAG_HIDDEN); lv_obj_set_x(g_bcur, S(g_bgx + 4 + (g_bgw - 8) * (i + .5f) / 48.f - 1)); }
+    if(i != g_bsel){ g_bsel = i; bat_fill_box(); }
+}
+static void bat_mode(lv_event_t *e){ (void)e; g_bmode = !g_bmode; g_bsel = -1; set_build(); }
+static void bat_page(lv_obj_t *root){
+    time_t tt = time(NULL); struct tm tm; localtime_r(&tt, &tm); int cs = (tm.tm_hour * 60 + tm.tm_min) / 30; if(D && g_bh_slot == cs && D->batt >= 0) g_bh[cs] = D->batt;
+    const int gx = 60, gy = 168, gw = 380, gh = 140; g_bgx = gx; g_bgw = gw;
+    char b[40]; snprintf(b, sizeof b, "%d%%", D && D->batt >= 0 ? D->batt : 0); T_(root, b, 36, 700, 0xffffff, LV_OPA_COVER, gx, 108, 200, 44, LV_TEXT_ALIGN_LEFT);
+    R_(root, gx, gy, gw, gh, 10, 0x101010, LV_OPA_COVER);
+    for(int q = 1; q < 4; q++){ int ly = gy + gh * q / 4; R_(root, gx, ly, gw, 1, 0, 0x2a2a2a, LV_OPA_COVER); char pl[8]; snprintf(pl, sizeof pl, "%d%%", 100 - 25 * q); T_(root, pl, 14, 600, 0x808080, LV_OPA_COVER, gx + 4, ly - 15, 44, 16, LV_TEXT_ALIGN_LEFT); }
+    if(g_bmode == 0){
+        static lv_point_precise_t pts[48]; int n = 0; for(int i = 0; i < 48; i++) if(g_bh[i] >= 0){ pts[n].x = S(gx + 4 + (gw - 8) * i / 47.f); pts[n].y = S(gy + gh - 6 - (gh - 12) * g_bh[i] / 100.f); n++; }
+        if(n >= 2){ lv_obj_t *ln = lv_line_create(root); lv_obj_remove_flag(ln, LV_OBJ_FLAG_CLICKABLE); lv_obj_set_pos(ln, 0, 0); lv_obj_set_style_line_width(ln, S(3), 0); lv_obj_set_style_line_color(ln, C(0x5fd47a), 0); lv_obj_set_style_line_rounded(ln, true, 0); lv_line_set_points(ln, pts, n); }
+        else T_(root, tr("Collecting the day..."), 20, 500, 0x808080, LV_OPA_COVER, gx, gy + 56, gw, 28, LV_TEXT_ALIGN_CENTER);
+    } else {
+        for(int i = 0; i < 48; i++){ if(g_bh[i] < 0) continue; int h = (gh - 12) * g_bh[i] / 100; if(h < 2) h = 2; R_(root, gx + 4 + (gw - 8) * i / 48.f, gy + gh - 6 - h, 6, h, 2, 0x5fd47a, LV_OPA_COVER); }
+        g_bcur = R_(root, gx, gy, 2, gh, 1, 0xffffff, LV_OPA_COVER); lv_obj_remove_flag(g_bcur, LV_OBJ_FLAG_CLICKABLE); lv_obj_add_flag(g_bcur, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_t *z = R_(root, gx - 10, gy - 10, gw + 20, gh + 20, 0, 0, LV_OPA_TRANSP); lv_obj_add_flag(z, LV_OBJ_FLAG_CLICKABLE); lv_obj_add_event_cb(z, bat_cursor, LV_EVENT_ALL, NULL);
+        g_bbox = lv_obj_create(root); lv_obj_remove_style_all(g_bbox); lv_obj_remove_flag(g_bbox, LV_OBJ_FLAG_CLICKABLE); lv_obj_set_pos(g_bbox, S(100), S(366)); lv_obj_set_size(g_bbox, S(300), S(100));
+    }
+    T_(root, "0:00", 14, 600, 0x808080, LV_OPA_COVER, gx, gy + gh + 4, 60, 18, LV_TEXT_ALIGN_LEFT); T_(root, "12:00", 14, 600, 0x808080, LV_OPA_COVER, gx + gw / 2 - 30, gy + gh + 4, 60, 18, LV_TEXT_ALIGN_CENTER); T_(root, "24:00", 14, 600, 0x808080, LV_OPA_COVER, gx + gw - 60, gy + gh + 4, 60, 18, LV_TEXT_ALIGN_RIGHT);
+    lv_obj_t *m = R_(root, 195, 330, 110, 32, 16, 0x2a2a2a, LV_OPA_COVER); T_(m, g_bmode ? tr("Line") : tr("Bars"), 17, 650, 0xffffff, LV_OPA_COVER, 0, 0, 110, 32, LV_TEXT_ALIGN_CENTER); hit(m, bat_mode, NULL);
+}
+static void set_build(void){
+    lv_obj_t *root = g_sroot; if(!root) return; if(g_sconf_tm){ lv_timer_delete(g_sconf_tm); g_sconf_tm = NULL; } g_sconf = NULL; lv_obj_clean(root); plain(root); root_bg(root, 0x000000); stat_row(root);
+    if(g_spage == 1){ T_(root, tr("Battery"), 20, 650, 0x808080, LV_OPA_COVER, 50, 80, 400, 26, LV_TEXT_ALIGN_CENTER); bat_page(root); return; }
+    T_(root, tr("Settings"), 26, 700, 0xffffff, LV_OPA_COVER, 50, 66, 400, 34, LV_TEXT_ALIGN_CENTER);
+    set_pill(root, 100, "diskOS settings", set_disk, NULL, 0x1c1c1c, 0xffffff); set_pill(root, 156, "SSH", set_ssh, NULL, 0x1c1c1c, 0xffffff);
+    set_pill(root, 212, tr("Battery"), set_goto, (void *)1, 0x1c1c1c, 0xffffff);
+    { int on = access(FIXHDR_FILE, F_OK) == 0; lv_obj_t *b = R_(root, 120, 268, 260, 54, 27, 0x1c1c1c, LV_OPA_COVER); T_(b, tr("Fix MP3 headers"), 21, 650, 0xffffff, LV_OPA_COVER, 20, 0, 170, 54, LV_TEXT_ALIGN_LEFT);
+      lv_obj_t *sw = R_(b, 196, 15, 50, 24, 12, on ? 0x5fd47a : 0x3a3a3a, LV_OPA_COVER); R_(sw, on ? 28 : 2, 2, 20, 20, 10, 0xffffff, LV_OPA_COVER); hit(b, set_fixhdr, NULL); }   /* off by default: when on, a song file with no usable MP3 header may be rewritten on the card */
+    set_pill(root, 328, tr("Power off"), set_confirm, (void *)1, 0x3a1612, 0xff7a6f); set_pill(root, 384, tr("Restart"), set_confirm, (void *)0, 0x3a1612, 0xff7a6f);
+}
+void u2_set_refresh(void){ if(g_sroot){ g_spage = 0; set_build(); } }
+void u2_set_create(lv_obj_t *root){ g_sroot = root; set_build(); lv_timer_create(bh_tick, 60000, NULL); bh_tick(NULL); }
 
 /* ---- Themes: a honeycomb of bubbles (or a list). Drag to browse; tap the middle bubble to set that theme: the whole UI changes and a "Keep these changes?"
  * card counts down 5 s, then the theme goes back by itself unless you press Keep. Touch and hold = Grid / List view. Cell 0 is "Default", cell n is theme n-1. --- */
@@ -4220,6 +4664,7 @@ void u2_alist_create(lv_obj_t *root, int ri, int kind){
 
 /* test hooks (the simulator's invariant checks): what the chrome currently shows */
 int u2_dbg_island_art(void){ for(int i = 0; i < 8; i++) if(g_isls[i].p) return 1; return 0; }
+static int mini_up(void){ if(!D || D->now < 0) return 0; for(int i = 0; i < 8; i++) if(g_minis[i].p && lv_obj_is_valid(g_minis[i].p) && lv_obj_get_style_translate_y(g_minis[i].p, 0) == 0) return 1; return 0; }
 int u2_dbg_mini(void){ for(int i = 0; i < 8; i++) if(g_minis[i].p) return 1; return 0; }
 int u2_dbg_np_song(void){ return g_nsong; }
 int u2_dbg_np_ser(void){ return g_nser; }
