@@ -3390,9 +3390,9 @@ static void bh_tick(lv_timer_t *t){
     else if(D->batt >= 0) g_bh[slot] = D->batt;
 }
 static void set_build(void);
-#define FIXHDR_FILE "/usr/data/ui2_fixhdr"
-int u2_fixhdr(void){ return access(FIXHDR_FILE, F_OK) == 0; }   /* the switch: off unless this file exists */
-static void set_fixhdr(lv_event_t *e){ (void)e; if(u2_fixhdr()) unlink(FIXHDR_FILE); else { FILE *f = fopen(FIXHDR_FILE, "w"); if(f){ fputs("1\n", f); fclose(f); } } set_build(); }
+extern int cfg_get_int(const char *key, int def); extern int cfg_set_int(const char *key, int v);
+int u2_fixhdr(void){ return cfg_get_int("flac_repair", 0); }   /* the same switch as Library > Maintenance > Repair FLAC Files: off by default */
+static void set_fixhdr(lv_event_t *e){ (void)e; (void)cfg_set_int("flac_repair", u2_fixhdr() ? 0 : 1); set_build(); }
 static void set_goto(lv_event_t *e){ g_spage = (int)(intptr_t)lv_event_get_user_data(e); g_bsel = -1; set_build(); }
 static void set_disk(lv_event_t *e){ (void)e; screen_show(SCR_SETTINGS); }
 static void set_ssh(lv_event_t *e){ (void)e; debug_open(); }
@@ -3456,7 +3456,7 @@ static void set_build(void){
     T_(root, tr("Settings"), 26, 700, 0xffffff, LV_OPA_COVER, 50, 66, 400, 34, LV_TEXT_ALIGN_CENTER);
     set_pill(root, 100, "diskOS settings", set_disk, NULL, 0x1c1c1c, 0xffffff); set_pill(root, 156, "SSH", set_ssh, NULL, 0x1c1c1c, 0xffffff);
     set_pill(root, 212, tr("Battery"), set_goto, (void *)1, 0x1c1c1c, 0xffffff);
-    { int on = access(FIXHDR_FILE, F_OK) == 0; lv_obj_t *b = R_(root, 120, 268, 260, 54, 27, 0x1c1c1c, LV_OPA_COVER); T_(b, tr("Fix MP3 headers"), 21, 650, 0xffffff, LV_OPA_COVER, 20, 0, 170, 54, LV_TEXT_ALIGN_LEFT);
+    { int on = u2_fixhdr(); lv_obj_t *b = R_(root, 120, 268, 260, 54, 27, 0x1c1c1c, LV_OPA_COVER); T_(b, tr("Repair FLAC headers"), 21, 650, 0xffffff, LV_OPA_COVER, 20, 0, 170, 54, LV_TEXT_ALIGN_LEFT);
       lv_obj_t *sw = R_(b, 196, 15, 50, 24, 12, on ? 0x5fd47a : 0x3a3a3a, LV_OPA_COVER); R_(sw, on ? 28 : 2, 2, 20, 20, 10, 0xffffff, LV_OPA_COVER); hit(b, set_fixhdr, NULL); }   /* off by default: when on, a song file with no usable MP3 header may be rewritten on the card */
     set_pill(root, 328, tr("Power off"), set_confirm, (void *)1, 0x3a1612, 0xff7a6f); set_pill(root, 384, tr("Restart"), set_confirm, (void *)0, 0x3a1612, 0xff7a6f);
 }
