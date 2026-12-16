@@ -2182,7 +2182,7 @@ static void dial_dots(void){
 static void dial_scroll_cb(lv_event_t *e){ (void)e; dial_sync(); dial_dots(); }
 /* a swipe throws the list like the Albums carousel: a slow drag moves row by row, a quick flick sends it screens away (the stock momentum is off; this is the throw) */
 #define THN 16
-static struct { uint32_t t[THN]; int y[THN]; int n; } g_thr; static int g_in_thr; static lv_timer_t *g_thr_hold;   /* g_in_thr: the throw's own scroll steps are not the finger */
+static struct { uint32_t t[THN]; int y[THN]; int n; } g_thr; static int g_in_thr, g_thr_dir, g_thr_ly, g_thr_same; static float g_thr_av; static lv_timer_t *g_thr_hold;   /* g_in_thr: the throw's own scroll steps are not the finger */
 static void pre_tick(lv_timer_t *tm){   /* build the rows (and their covers) where the flick will land, a little at a time while it flies */
     if(!g_ssc || g_pre_hi < 0){ lv_timer_delete(tm); return; }
     uint32_t t0 = lv_tick_get(); int todo = 0;
@@ -2196,14 +2196,20 @@ static void ssc_pre(int to){
 }
 static void thr_done(lv_anim_t *a){ (void)a; g_pre_hi = -1; g_pre_lo = 1 << 30; }
 static int32_t thr_path(const lv_anim_t *a){ float x = a->duration ? (float)a->act_time / (float)a->duration : 1.f; if(x > 1.f) x = 1.f; float q = 1.f - x, q2 = q * q; float y = 1.f - q2 * q2 * q;   /* quintic: a long, soft tail that eases into place */ return a->start_value + (int32_t)lrintf((a->end_value - a->start_value) * y); }
-static void thr_exec(void *o, int32_t v){ (void)o; if(g_ssc){ g_in_thr = 1; lv_obj_scroll_to_y(g_ssc, v, LV_ANIM_OFF); g_in_thr = 0; } }
+static void thr_exec(void *o, int32_t v){ (void)o; if(g_ssc){ g_thr_ly = v; g_in_thr = 1; lv_obj_scroll_to_y(g_ssc, v, LV_ANIM_OFF); g_in_thr = 0; } }
 static void thr_hold_tick(lv_timer_t *t){   /* a finger that STAYS on a flying list stops it; a brush or a bounce of the touch panel does not */
     g_thr_hold = NULL; lv_timer_delete(t); lv_indev_t *in = lv_indev_get_next(NULL);
-    if(in && lv_indev_get_state(in) == LV_INDEV_STATE_PRESSED && g_ssc){ lv_anim_delete(NULL, thr_exec); g_pre_hi = -1; g_pre_lo = 1 << 30; g_thr.n = 0; }
+    if(in && lv_indev_get_state(in) == LV_INDEV_STATE_PRESSED && g_ssc && !g_thr_same){ lv_anim_delete(NULL, thr_exec); g_pre_hi = -1; g_pre_lo = 1 << 30; g_thr.n = 0; }
 }
 static void ssc_scroll_cb(lv_event_t *e){
     (void)e; if(g_ssc && !g_rg.on && !g_in_thr){
-        if(lv_anim_get(&g_thr, thr_exec)){ lv_anim_delete(NULL, thr_exec); g_thr.n = 0; }   /* the finger is dragging: it takes over the list */
+        if(lv_anim_get(&g_thr, thr_exec)){
+            int fy = (int)lv_obj_get_scroll_y(g_ssc);
+            if(g_thr_av > 1500.f){   /* a fast throw: only a swipe AGAINST it stops it; a swipe the same way, or a touch, lets it carry on */
+                int dy = fy - g_thr_ly;
+                if(dy * g_thr_dir < -(int)S(8)){ lv_anim_delete(NULL, thr_exec); g_thr.n = 0; g_thr_same = 0; }
+                else { if(dy * g_thr_dir > (int)S(8)) g_thr_same = 1; ssc_sync(); return; } }
+            else { lv_anim_delete(NULL, thr_exec); g_thr.n = 0; } }   /* a slow glide: the finger takes over the list */
         int y = (int)lv_obj_get_scroll_y(g_ssc); uint32_t now = lv_tick_get();
         if(g_thr.n == 0 || y != g_thr.y[g_thr.n - 1]){ int i; if(g_thr.n >= THN){ i = THN - 1; for(int k = 0; k < THN - 1; k++){ g_thr.t[k] = g_thr.t[k + 1]; g_thr.y[k] = g_thr.y[k + 1]; } } else i = g_thr.n++; g_thr.t[i] = now; g_thr.y[i] = y; }
         if(g_rg.cnt){ static int ly; static uint32_t lt; if(now > lt){ float inst = fabsf((float)(y - ly)) * 1000.f / (float)(now - lt); g_rg.sp = g_rg.sp * .5f + inst * .5f; g_rg.spt = now; } ly = y; lt = now; } }
@@ -2211,7 +2217,7 @@ static void ssc_scroll_cb(lv_event_t *e){
     ssc_sync();
 }
 static void ssc_press_cb(lv_event_t *e){ (void)e;
-    if(lv_anim_get(&g_thr, thr_exec)){ if(g_thr_hold) lv_timer_delete(g_thr_hold); g_thr_hold = lv_timer_create(thr_hold_tick, 130, NULL); return; }   /* a flying list: stop only if the finger stays */
+    if(lv_anim_get(&g_thr, thr_exec)){ g_thr_same = 0; if(g_thr_hold) lv_timer_delete(g_thr_hold); g_thr_hold = lv_timer_create(thr_hold_tick, g_thr_av > 1500.f ? 240 : 130, NULL); return; }   /* a flying list: stop only if the finger stays */
     g_thr.n = 0; g_pre_hi = -1; g_pre_lo = 1 << 30; }
 /* the speed of the finger at lift, in px/s over the last `win` ms (0 if there are not two samples inside it) */
 static float thr_vel(int win){ int j = g_thr.n - 1, i0 = j; while(i0 > 0 && g_thr.t[j] - g_thr.t[i0 - 1] <= (uint32_t)win) i0--; float dt = (float)(g_thr.t[j] - g_thr.t[i0]); if(dt < 8.f) return 0.f; return (g_thr.y[j] - g_thr.y[i0]) / dt * 1000.f; }
@@ -2226,7 +2232,7 @@ static void ssc_end_cb(lv_event_t *e){
     if(fabsf(v) < 250.f) return;
     float av = fabsf(v) > 7000.f ? 7000.f : fabsf(v), dist = av * (0.45f + av / 7000.f * 1.1f); if(v < 0) dist = -dist;   /* a quick flick travels far, a gentle one only a little */
     int cur = (int)lv_obj_get_scroll_y(sc), mx = cur + (int)lv_obj_get_scroll_bottom(sc), to = cur + (int)dist; if(to < 0) to = 0; if(to > mx) to = mx; if(to == cur) return;
-    lv_anim_t a; lv_anim_init(&a); lv_anim_set_var(&a, &g_thr); lv_anim_set_exec_cb(&a, thr_exec); lv_anim_set_values(&a, cur, to);
+    lv_anim_t a; lv_anim_init(&a); lv_anim_set_var(&a, &g_thr); lv_anim_set_exec_cb(&a, thr_exec); lv_anim_set_values(&a, cur, to); g_thr_dir = to > cur ? 1 : -1; g_thr_av = av; g_thr_same = 0;
     int ms = (int)(5.f * fabsf(dist) / av * 1000.f); if(ms < 1100) ms = 1100; if(ms > 4400) ms = 4400; lv_anim_set_duration(&a, ms); lv_anim_set_path_cb(&a, thr_path); lv_anim_set_completed_cb(&a, thr_done); ssc_pre(to);   /* friction: starts at the finger's own speed and bleeds off slowly */ lv_anim_start(&a);
 }
 
@@ -2318,9 +2324,9 @@ static void rg_vis(void){   /* thumb, pill, ticks, letter markers for the curren
     { int kc = rg_kof(g_rg.frac); if(kc < 0) kc = 0; if(kc >= g_rg.n) kc = g_rg.n - 1; if(g_rg.n){ char ch[2]; letter_of(g_rg.title(kc), ch); cl = ch[0] == '#' ? 26 : ch[0] - 'A'; } }
     int cir_on = 0; float cir_a = 0;
     for(int l = 0; l < 27 && ti < 40; l++){
-        if(g_rg.lst[l] < 0 || !g_rg.big || g_rg.lend[l] - g_rg.lst[l] + 1 <= 50) continue; float u = (rg_fk(g_rg.lst[l]) - lo) / g_rg.w; if(u < 0 || u > 1) continue;   /* a letter only gets a tick once it holds more than 50 */
+        if(g_rg.lst[l] < 0 || !g_rg.big || g_rg.n < 100) continue; float u = (rg_fk(g_rg.lst[l]) - lo) / g_rg.w; if(u < 0 || u > 1) continue;   /* a letter only gets a tick once it holds more than 50 */
         float a = -half + 2 * half * u; int cur = (l == cl), rin = S(cur ? 209 : 225), rout = S(243), len = rout - rin, h = S(5); lv_obj_t *t = g_rg.tk[ti];
-        g_rg.tu[ti] = u; g_rg.tang[ti] = a; g_rg.trin[ti] = rin; g_rg.tlen[ti] = len; g_rg.thh = h; (void)cx; lv_obj_set_style_opa(t, 255, 0); { uint32_t tr = K_SBTRK; int rr = (tr >> 16 & 255) + 38, gg = (tr >> 8 & 255) + 38, bb = (tr & 255) + 38; if(rr > 255) rr = 255; if(gg > 255) gg = 255; if(bb > 255) bb = 255; lv_obj_set_style_bg_color(t, cur ? C(K_LIGHT) : C((uint32_t)(rr << 16 | gg << 8 | bb)), 0); }   /* the other ticks: a touch brighter than the arc itself */ if(cur) lv_obj_move_foreground(t);   /* dim ticks are a solid grey, not see-through, so bunched ones never show each other; only the whole layer fades */
+        g_rg.tu[ti] = u; g_rg.tang[ti] = a; g_rg.trin[ti] = rin; g_rg.tlen[ti] = len; g_rg.thh = h; (void)cx; lv_obj_set_style_opa(t, 255, 0); { uint32_t tr = K_SBTRK; float dd = fabsf(a - ac), ff = 1.f - dd / 70.f; if(ff < .08f) ff = .08f; int ad = (int)(70.f * ff); int rr = (tr >> 16 & 255) + ad, gg = (tr >> 8 & 255) + ad, bb = (tr & 255) + ad; if(rr > 255) rr = 255; if(gg > 255) gg = 255; if(bb > 255) bb = 255; lv_obj_set_style_bg_color(t, cur ? C(K_LIGHT) : C((uint32_t)(rr << 16 | gg << 8 | bb)), 0); }   /* the other ticks: a touch brighter than the arc itself */ if(cur) lv_obj_move_foreground(t);   /* dim ticks are a solid grey, not see-through, so bunched ones never show each other; only the whole layer fades */
         if(cur){ cir_on = 1; cir_a = a; }
         lv_obj_remove_flag(t, LV_OBJ_FLAG_HIDDEN); ti++;
     }
@@ -2343,7 +2349,7 @@ static void rg_vis(void){   /* thumb, pill, ticks, letter markers for the curren
     float by = 250.f, bx = 46.f - (1.f - g_rg.t) * 100.f;   /* the letter sits in a circle on the left edge, level with the middle of the screen, and slides in from off the left side */
     int kt = rg_kof(g_rg.frac); if(kt < 0) kt = 0; if(kt >= g_rg.n) kt = g_rg.n - 1;
     if(g_rg.n){ char l[2]; letter_of(g_rg.title(kt), l); if(strcmp(lv_label_get_text(g_rg.pl), l)){ lv_label_set_text(g_rg.pl, l); pulse(g_rg.pill, 38); }
-        int cli = l[0] == '#' ? 26 : l[0] - 'A'; g_rg.pk = (cli >= 0 && cli < 27 && g_rg.lst[cli] >= 0 && g_rg.lend[cli] - g_rg.lst[cli] + 1 > 50) ? 1.f : 0.f; }
+        int cli = l[0] == '#' ? 26 : l[0] - 'A'; g_rg.pk = (cli >= 0 && cli < 27 && g_rg.lst[cli] >= 0) ? 1.f : 0.f; }
     (void)bx; (void)by;   /* the bubble's position comes from its spring (rg_pill_tick) */   /* on the line from the middle of the screen to the thumb, well inside the finger */
     float tx, ty; rg_pt(ac, 236.f, &tx, &ty); (void)tx; (void)ty;
     g_rg.lp[1] = (lv_point_precise_t){ S(px), S(py) };
@@ -3411,26 +3417,35 @@ static void set_confirm(lv_event_t *e){
     g_sconf_tm = lv_timer_create(set_conf_to, 12000, NULL); lv_timer_set_repeat_count(g_sconf_tm, 1);
 }
 static lv_obj_t *set_pill(lv_obj_t *root, int y, const char *txt, lv_event_cb_t cb, void *ud, uint32_t bg, uint32_t fg){
-    lv_obj_t *b = R_(root, 120, y, 260, 54, 27, bg, LV_OPA_COVER); T_(b, txt, 24, 650, fg, LV_OPA_COVER, 0, 0, 260, 54, LV_TEXT_ALIGN_CENTER); hit(b, cb, ud); lv_obj_set_ext_click_area(b, S(4)); return b;
+    lv_obj_t *b = R_(root, 85, y, 330, 54, 12, bg, LV_OPA_COVER); T_(b, txt, 24, 650, fg, LV_OPA_COVER, 0, 0, 330, 54, LV_TEXT_ALIGN_CENTER); hit(b, cb, ud); lv_obj_set_ext_click_area(b, S(4)); return b;
 }
 static lv_obj_t *g_bcur, *g_bbox; static int g_bgx = 60, g_bgw = 380;
-static void bat_fill_box(void){   /* what sits under the graph for the bar the cursor is on */
-    if(!g_bbox || !lv_obj_is_valid(g_bbox)) return; lv_obj_clean(g_bbox); if(g_bsel < 0) return;
+static lv_obj_t *g_bhd, *g_bno, *g_bl[3], *g_bbg[3], *g_bfl[3], *g_bbar[48]; static int g_bsw = -1, g_bbh[48];
+static void bat_swell(int i){   /* the bar the line is on grows a little and brightens; the one it left goes back */
+    if(g_bsw == i) return;
+    if(g_bsw >= 0 && g_bbar[g_bsw] && lv_obj_is_valid(g_bbar[g_bsw])){ lv_obj_t *o = g_bbar[g_bsw]; int h = g_bbh[g_bsw]; lv_obj_set_style_bg_color(o, C(0x5fd47a), 0); lv_obj_set_size(o, S(6), S(h)); lv_obj_set_pos(o, S(g_bgx + 4 + (g_bgw - 8) * g_bsw / 48.f), S(168 + 140 - 6 - h)); }
+    g_bsw = i;
+    if(i >= 0 && g_bbar[i] && lv_obj_is_valid(g_bbar[i])){ lv_obj_t *o = g_bbar[i]; int h = g_bbh[i]; lv_obj_set_style_bg_color(o, C(0x9af5b0), 0); lv_obj_set_size(o, S(10), S(h + 8)); lv_obj_set_pos(o, S(g_bgx + 4 + (g_bgw - 8) * i / 48.f - 2), S(168 + 140 - 6 - h - 8)); lv_obj_move_foreground(o); if(g_bcur && lv_obj_is_valid(g_bcur)) lv_obj_move_foreground(g_bcur); }
+}
+static void bat_fill_box(void){   /* what sits under the graph for the bar the cursor is on: the widgets stay, only their text and widths change (no rebuild while the finger moves) */
+    if(!g_bhd || !lv_obj_is_valid(g_bhd) || g_bsel < 0) return;
     char h[48]; if(g_bh[g_bsel] >= 0) snprintf(h, sizeof h, "%d:%02d   %d%%", g_bsel / 2, (g_bsel % 2) * 30, g_bh[g_bsel]); else snprintf(h, sizeof h, "%d:%02d   -", g_bsel / 2, (g_bsel % 2) * 30);
-    T_(g_bbox, h, 18, 650, 0xffffff, LV_OPA_COVER, 0, 0, 300, 24, LV_TEXT_ALIGN_CENTER);
+    lv_label_set_text(g_bhd, h);
     uint32_t tot = 0; for(int k = 0; k < BH_NP; k++) tot += g_bp[g_bsel][k].t;
-    if(!tot) T_(g_bbox, tr("No program data for this half hour"), 15, 500, 0x808080, LV_OPA_COVER, 0, 28, 300, 20, LV_TEXT_ALIGN_CENTER);
-    for(int k = 0; k < 3 && tot && g_bp[g_bsel][k].t; k++){ int y = 28 + k * 22, pc = (int)(100u * g_bp[g_bsel][k].t / tot); char l[40]; snprintf(l, sizeof l, "%d%%  %s", pc, g_bp[g_bsel][k].n);
-        R_(g_bbox, 50, y + 17, 200, 3, 1, 0x2a2a2a, LV_OPA_COVER); R_(g_bbox, 50, y + 17, 2 * pc > 0 ? 2 * pc : 2, 3, 1, 0x5fd47a, LV_OPA_COVER); T_(g_bbox, l, 14, 600, 0xd0d0d0, LV_OPA_COVER, 50, y - 1, 200, 18, LV_TEXT_ALIGN_LEFT); }
+    if(!tot) lv_obj_remove_flag(g_bno, LV_OBJ_FLAG_HIDDEN); else lv_obj_add_flag(g_bno, LV_OBJ_FLAG_HIDDEN);
+    for(int k = 0; k < 3; k++){ int on = tot && g_bp[g_bsel][k].t;
+        if(!on){ lv_obj_add_flag(g_bl[k], LV_OBJ_FLAG_HIDDEN); lv_obj_add_flag(g_bbg[k], LV_OBJ_FLAG_HIDDEN); lv_obj_add_flag(g_bfl[k], LV_OBJ_FLAG_HIDDEN); continue; }
+        int pc = (int)(100u * g_bp[g_bsel][k].t / tot); char l[40]; snprintf(l, sizeof l, "%d%%  %s", pc, g_bp[g_bsel][k].n); lv_label_set_text(g_bl[k], l);
+        lv_obj_set_width(g_bfl[k], S(2 * pc > 0 ? 2 * pc : 2)); lv_obj_remove_flag(g_bl[k], LV_OBJ_FLAG_HIDDEN); lv_obj_remove_flag(g_bbg[k], LV_OBJ_FLAG_HIDDEN); lv_obj_remove_flag(g_bfl[k], LV_OBJ_FLAG_HIDDEN); }
 }
 static void bat_cursor(lv_event_t *e){   /* a finger in the graph drags a thin line; the bar it ends on counts as tapped */
     lv_event_code_t c = lv_event_get_code(e); if(g_bmode != 1) return; lv_indev_t *in = lv_indev_active(); if(!in) return; lv_point_t p; lv_indev_get_point(in, &p);
     if(c != LV_EVENT_PRESSED && c != LV_EVENT_PRESSING && c != LV_EVENT_RELEASED) return;
     float cx = p.x / 0.72f; int i = (int)((cx - g_bgx - 4) / (g_bgw - 8) * 48.f); if(i < 0) i = 0; if(i > 47) i = 47;
-    if(g_bcur && lv_obj_is_valid(g_bcur)){ lv_obj_remove_flag(g_bcur, LV_OBJ_FLAG_HIDDEN); lv_obj_set_x(g_bcur, S(g_bgx + 4 + (g_bgw - 8) * (i + .5f) / 48.f - 1)); }
-    if(i != g_bsel){ g_bsel = i; bat_fill_box(); }
+    if(g_bcur && lv_obj_is_valid(g_bcur)){ lv_obj_remove_flag(g_bcur, LV_OBJ_FLAG_HIDDEN); lv_obj_set_x(g_bcur, S(g_bgx + 4 + (g_bgw - 8) * (cx < g_bgx + 4 ? 0.f : cx > g_bgx + g_bgw - 4 ? 48.f : (cx - g_bgx - 4) / (g_bgw - 8) * 48.f) / 48.f - 1)); }   /* the line follows the finger itself; the bar under it is the one that swells */
+    if(i != g_bsel){ g_bsel = i; bat_swell(i); bat_fill_box(); }
 }
-static void bat_mode(lv_event_t *e){ (void)e; g_bmode = !g_bmode; g_bsel = -1; set_build(); }
+static void bat_mode(lv_event_t *e){ (void)e; g_bmode = !g_bmode; g_bsel = -1; g_bsw = -1; set_build(); }
 static void bat_page(lv_obj_t *root){
     time_t tt = time(NULL); struct tm tm; localtime_r(&tt, &tm); int cs = (tm.tm_hour * 60 + tm.tm_min) / 30; if(D && g_bh_slot == cs && D->batt >= 0) g_bh[cs] = D->batt;
     const int gx = 60, gy = 168, gw = 380, gh = 140; g_bgx = gx; g_bgw = gw;
@@ -3442,10 +3457,13 @@ static void bat_page(lv_obj_t *root){
         if(n >= 2){ lv_obj_t *ln = lv_line_create(root); lv_obj_remove_flag(ln, LV_OBJ_FLAG_CLICKABLE); lv_obj_set_pos(ln, 0, 0); lv_obj_set_style_line_width(ln, S(3), 0); lv_obj_set_style_line_color(ln, C(0x5fd47a), 0); lv_obj_set_style_line_rounded(ln, true, 0); lv_line_set_points(ln, pts, n); }
         else T_(root, tr("Collecting the day..."), 20, 500, 0x808080, LV_OPA_COVER, gx, gy + 56, gw, 28, LV_TEXT_ALIGN_CENTER);
     } else {
-        for(int i = 0; i < 48; i++){ if(g_bh[i] < 0) continue; int h = (gh - 12) * g_bh[i] / 100; if(h < 2) h = 2; R_(root, gx + 4 + (gw - 8) * i / 48.f, gy + gh - 6 - h, 6, h, 2, 0x5fd47a, LV_OPA_COVER); }
+        memset(g_bbar, 0, sizeof g_bbar); for(int i = 0; i < 48; i++){ if(g_bh[i] < 0) continue; int h = (gh - 12) * g_bh[i] / 100; if(h < 2) h = 2; g_bbh[i] = h; g_bbar[i] = R_(root, gx + 4 + (gw - 8) * i / 48.f, gy + gh - 6 - h, 6, h, 2, 0x5fd47a, LV_OPA_COVER); }
         g_bcur = R_(root, gx, gy, 2, gh, 1, 0xffffff, LV_OPA_COVER); lv_obj_remove_flag(g_bcur, LV_OBJ_FLAG_CLICKABLE); lv_obj_add_flag(g_bcur, LV_OBJ_FLAG_HIDDEN);
         lv_obj_t *z = R_(root, gx - 10, gy - 10, gw + 20, gh + 20, 0, 0, LV_OPA_TRANSP); lv_obj_add_flag(z, LV_OBJ_FLAG_CLICKABLE); lv_obj_add_event_cb(z, bat_cursor, LV_EVENT_ALL, NULL);
         g_bbox = lv_obj_create(root); lv_obj_remove_style_all(g_bbox); lv_obj_remove_flag(g_bbox, LV_OBJ_FLAG_CLICKABLE); lv_obj_set_pos(g_bbox, S(100), S(366)); lv_obj_set_size(g_bbox, S(300), S(100));
+        g_bhd = T_(g_bbox, "", 18, 650, 0xffffff, LV_OPA_COVER, 0, 0, 300, 24, LV_TEXT_ALIGN_CENTER); g_bno = T_(g_bbox, tr("No program data for this half hour"), 15, 500, 0x808080, LV_OPA_COVER, 0, 28, 300, 20, LV_TEXT_ALIGN_CENTER);
+        for(int k = 0; k < 3; k++){ int y = 28 + k * 22; g_bbg[k] = R_(g_bbox, 50, y + 17, 200, 3, 1, 0x2a2a2a, LV_OPA_COVER); g_bfl[k] = R_(g_bbox, 50, y + 17, 2, 3, 1, 0x5fd47a, LV_OPA_COVER); g_bl[k] = T_(g_bbox, "", 14, 600, 0xd0d0d0, LV_OPA_COVER, 50, y - 1, 200, 18, LV_TEXT_ALIGN_LEFT); lv_obj_add_flag(g_bbg[k], LV_OBJ_FLAG_HIDDEN); lv_obj_add_flag(g_bfl[k], LV_OBJ_FLAG_HIDDEN); lv_obj_add_flag(g_bl[k], LV_OBJ_FLAG_HIDDEN); }
+        lv_obj_add_flag(g_bno, LV_OBJ_FLAG_HIDDEN);
     }
     T_(root, "0:00", 14, 600, 0x808080, LV_OPA_COVER, gx, gy + gh + 4, 60, 18, LV_TEXT_ALIGN_LEFT); T_(root, "12:00", 14, 600, 0x808080, LV_OPA_COVER, gx + gw / 2 - 30, gy + gh + 4, 60, 18, LV_TEXT_ALIGN_CENTER); T_(root, "24:00", 14, 600, 0x808080, LV_OPA_COVER, gx + gw - 60, gy + gh + 4, 60, 18, LV_TEXT_ALIGN_RIGHT);
     lv_obj_t *m = R_(root, 195, 330, 110, 32, 16, 0x2a2a2a, LV_OPA_COVER); T_(m, g_bmode ? tr("Line") : tr("Bars"), 17, 650, 0xffffff, LV_OPA_COVER, 0, 0, 110, 32, LV_TEXT_ALIGN_CENTER); hit(m, bat_mode, NULL);
@@ -3456,8 +3474,8 @@ static void set_build(void){
     T_(root, tr("Settings"), 26, 700, 0xffffff, LV_OPA_COVER, 50, 66, 400, 34, LV_TEXT_ALIGN_CENTER);
     set_pill(root, 100, "diskOS settings", set_disk, NULL, 0x1c1c1c, 0xffffff); set_pill(root, 156, "SSH", set_ssh, NULL, 0x1c1c1c, 0xffffff);
     set_pill(root, 212, tr("Battery"), set_goto, (void *)1, 0x1c1c1c, 0xffffff);
-    { int on = u2_fixhdr(); lv_obj_t *b = R_(root, 120, 268, 260, 54, 27, 0x1c1c1c, LV_OPA_COVER); T_(b, tr("Repair FLAC headers"), 21, 650, 0xffffff, LV_OPA_COVER, 20, 0, 170, 54, LV_TEXT_ALIGN_LEFT);
-      lv_obj_t *sw = R_(b, 196, 15, 50, 24, 12, on ? 0x5fd47a : 0x3a3a3a, LV_OPA_COVER); R_(sw, on ? 28 : 2, 2, 20, 20, 10, 0xffffff, LV_OPA_COVER); hit(b, set_fixhdr, NULL); }   /* off by default: when on, a song file with no usable MP3 header may be rewritten on the card */
+    { int on = u2_fixhdr(); lv_obj_t *b = R_(root, 85, 268, 330, 54, 12, 0x1c1c1c, LV_OPA_COVER); T_(b, tr("Repair FLAC headers"), 21, 650, 0xffffff, LV_OPA_COVER, 20, 0, 230, 54, LV_TEXT_ALIGN_LEFT);
+      lv_obj_t *sw = R_(b, 260, 15, 50, 24, 12, on ? 0x5fd47a : 0x3a3a3a, LV_OPA_COVER); R_(sw, on ? 28 : 2, 2, 20, 20, 10, 0xffffff, LV_OPA_COVER); hit(b, set_fixhdr, NULL); }   /* off by default: when on, a song file with no usable MP3 header may be rewritten on the card */
     set_pill(root, 328, tr("Power off"), set_confirm, (void *)1, 0x3a1612, 0xff7a6f); set_pill(root, 384, tr("Restart"), set_confirm, (void *)0, 0x3a1612, 0xff7a6f);
 }
 void u2_set_refresh(void){ if(g_sroot){ g_spage = 0; set_build(); } }
