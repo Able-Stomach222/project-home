@@ -340,6 +340,8 @@ void ui_clock_refresh(void){ clock_tick(NULL); }
  * One short popen on a slow timer - battery/link state changes slowly. */
 /* battery + wifi read directly (no shell spawn); only BT keeps a light call since the
  * device exposes no sysfs connection indicator and the HCI ioctl layout is fragile. */
+static uint32_t g_chg_change_t; static int g_chg_low;   /* tick of the last plug / unplug (0 = none yet) */
+static int chg_wake_blocked(void){ extern int u2_saver(void); return (u2_saver() || (cfg_get_int("ui2_saver", 1) != 0 && g_chg_low)) && g_chg_change_t && lv_tick_elaps(g_chg_change_t) < 4000; }   /* battery saver: a charger change must not wake a dark panel */
 static void status_poll_cb(lv_timer_t *t){
     (void)t;
     /* Runs on the fast (3s) timer so charging/battery/wifi track plug/unplug promptly. */
@@ -354,6 +356,7 @@ static void status_poll_cb(lv_timer_t *t){
     long cur = -1; int report = -1;
     int known = power_charging(&cur, &report);
     charging = known > 0;
+    { static int prev_chg = -1; if(prev_chg >= 0 && prev_chg != charging) { g_chg_change_t = lv_tick_get() | 1; g_chg_low = batt >= 0 && batt <= 25; } prev_chg = charging; }   /* when the cable went in or out: the saver does not let that light the screen */
     {   /* diskos_boot.log: one line whenever the answer or where it comes from changes (at most once per poll) */
         static int last_known = -2, last_source = -1;
         int source = report >= 0;
@@ -5219,7 +5222,9 @@ int main(int argc, char **argv){
                     nav_press_ok = 0;
                 if(!nav_press_ok || (lv_indev_get_scroll_obj(g_touch) && lv_indev_get_scroll_dir(g_touch) == LV_DIR_VER))
                     edge_back = 0;
-                if(u2_queue_active()){ int ddx = p.x - sx, ddy = p.y - sy; u2_queue_touch_move(ddy, ddx < 0 ? -ddx : ddx, ddy < 0 ? -ddy : ddy, ddx); cres_off(); }   /* the queue overlay: it is pulled down with the finger */
+                if(u2_queue_active()){ int ddx = p.x - sx, ddy = p.y - sy, addx = ddx < 0 ? -ddx : ddx, addy = ddy < 0 ? -ddy : ddy;
+                    if(sx < back_zone() && ddx > 6 && addx >= addy){ float th2 = g_swipe_thresh > 20 ? (float)g_swipe_thresh : 50.f; cres_set(1, ddx / th2, p.x, p.y); }   /* a swipe in from the left edge shows the back crescent: the queue itself stays put */
+                    else { u2_queue_touch_move(ddy, addx, addy, ddx); cres_off(); } }   /* the queue overlay: it is pulled down with the finger */   /* the queue overlay: it is pulled down with the finger */
                 else if(u2dev_enabled() && u2_np_scrubbing()) cres_off();   /* scrubbing the ring: the finger is not a top/edge swipe */
                 else if(u2dev_enabled()){   /* the crescent that tracks an edge swipe (ui2 only) */
                     int cur2 = screen_current(), dxl = p.x - sx, dyl = p.y - sy, adxl = dxl < 0 ? -dxl : dxl, adyl = dyl < 0 ? -dyl : dyl; float th = g_swipe_thresh > 20 ? (float)g_swipe_thresh : 50.f;
@@ -5277,7 +5282,7 @@ int main(int argc, char **argv){
                      * else took the gesture; the final position still has to meet the rule, so sliding back before the
                      * release is not a Back */
                     int slow = edge_back && cur == s_press_scr && nav_swipe_ok(cur, 0, bl_state != 2);
-                    if(u2_queue_active()){ u2_queue_touch_end(dy, (int)dt); }   /* the queue overlay swallows the gesture: nothing underneath navigates */
+                    if(u2_queue_active()){ if(sx < back_zone() && dx > 0 && adx > ady && adx >= g_swipe_thresh){ u2_queue_touch_end(0, (int)dt); u2_queue_close(); } else u2_queue_touch_end(dy, (int)dt); }   /* the queue overlay swallows the gesture: nothing underneath navigates */
                     else                     if(cur==SCR_QUICK && vert && dy<0 && ady>=g_swipe_thresh && dt<700){
                         screen_back();                       /* swipe up closes quick settings */
                     } else if(cur!=SCR_QUICK && cur!=SCR_SAVER && cur == s_press_scr && (!u2_vdrag_screen(cur) || (cur != SCR_U2QUEUE && u2dev_enabled())) && sy<40 &&
@@ -5411,6 +5416,7 @@ int main(int argc, char **argv){
                     if(screen_current() == SCR_SAVER) screen_back();
                     break;
                 case SF_WAKE:     /* the player woke its panel: light it at the user's level */
+                    if(chg_wake_blocked()){ fprintf(stderr, "u2sleep: wake from a charger change ignored (battery saver)\n"); break; }
                     wake_backlight(ui_effective_brightness());
                     bl_state = 0; g_screen_off = 0; last_activity = lv_tick_get(); fprintf(stderr, "u2sleep: panel awake t=%u\n", lv_tick_get()); fflush(stderr);
                     if(screen_current() == SCR_SAVER) screen_back();
@@ -5453,6 +5459,7 @@ int main(int argc, char **argv){
                     if(screen_current() == SCR_SAVER) screen_back();
                     break;
                 case PK_WAKE:     /* the player woke the panel: light it at the user's level (Outdoor: full), not the player's */
+                    if(chg_wake_blocked()){ fprintf(stderr, "u2sleep: wake from a charger change ignored (battery saver)\n"); break; }
                     wake_backlight(ui_effective_brightness());
                     bl_state = 0; g_screen_off = 0; last_activity = lv_tick_get(); fprintf(stderr, "u2sleep: panel awake t=%u\n", lv_tick_get()); fflush(stderr);
                     if(screen_current() == SCR_SAVER) screen_back();

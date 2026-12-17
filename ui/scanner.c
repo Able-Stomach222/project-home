@@ -1144,7 +1144,8 @@ static int tags_with_provenance(const char *path, const char *fname,
         }
         *dur_ms = audio_duration_ms_cancel(f, fname, scan_cancelled, NULL);   /* AFTER the ferror check: its clearerr can't hide a tag read error;
                                                   * negative = read/resource/work failure (store unknown for SONG) */
-        if(*dur_ms > 0 && has_ext(fname,".flac")) (void)flacfix_try(f, path);   /* a header that says 0 samples gets its real length written in */
+        if(*dur_ms > 0 && has_ext(fname,".flac")) (void)flacfix_try(f, path);
+        else if(*dur_ms == 0 && has_ext(fname,".mp3") && flacfix_try(f, path)) *dur_ms = audio_duration_ms_cancel(f, fname, scan_cancelled, NULL);   /* an MP3 whose tag promised a frame count and carried none: the count is filled in, then its length reads normally */   /* a header that says 0 samples gets its real length written in */
         fclose(f);
         if(*dur_ms==AD_CANCELLED || scan_cancelled(NULL)) return AD_CANCELLED;
     }

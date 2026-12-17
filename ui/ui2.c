@@ -1471,7 +1471,7 @@ static void gsb_attach(lv_obj_t *root, lv_obj_t *sc){
 }
 
 /* ---- tap/drag helper: drag distance in css px, snap on release ---------------------------------------------------- */
-typedef struct { float v, v0; int sx, sy, moved, pending; } drag_t;
+typedef struct { float v, v0; int sx, sy, moved, pending; float vel, pv; uint32_t pt; } drag_t;   /* vel: rows per second, smoothed over the last few touch samples (the flick) */
 
 /* ---- wheels: the menu, and the genre list (same geometry; the genre list adds a count column and a sub-heading) ----------- */
 #define WMAX 64
@@ -1520,7 +1520,7 @@ static void menu_relayout(void){ wheel_t *W[2] = { &g_menu, &g_gen }; for(int k 
 static void wheel_anim_cb(void *o, int32_t val){ wheel_t *w = o; w->md.v = val / 1000.f; wheel_layout(w); }
 static void wheel_snap(wheel_t *w, float to){
     lv_anim_t a; lv_anim_init(&a); lv_anim_set_var(&a, w); lv_anim_set_exec_cb(&a, wheel_anim_cb);
-    lv_anim_set_values(&a, (int)(w->md.v * 1000), (int)(to * 1000)); lv_anim_set_duration(&a, 220); lv_anim_set_path_cb(&a, lv_anim_path_ease_out);
+    lv_anim_set_values(&a, (int)(w->md.v * 1000), (int)(to * 1000)); { float dd = fabsf(to - w->md.v); int du = 220 + (int)(dd * 70.f); if(du > 520) du = 520; lv_anim_set_duration(&a, du); } lv_anim_set_path_cb(&a, lv_anim_path_ease_out);
     lv_anim_start(&a);
 }
 static void wheel_row_del(lv_event_t *e){ lv_anim_delete(lv_event_get_user_data(e), wheel_anim_cb); }   /* its rows are going: a running snap must not touch them */
@@ -1530,16 +1530,19 @@ static void wheel_ev(lv_event_t *e){
     wheel_t *w = lv_event_get_user_data(e);
     lv_event_code_t c = lv_event_get_code(e); lv_indev_t *in = lv_indev_active(); if(!in) return;
     lv_point_t p; lv_indev_get_point(in, &p);
-    if(c == LV_EVENT_PRESSED){ lv_anim_delete(w, wheel_anim_cb); w->md.sx = p.x; w->md.sy = p.y; w->md.v0 = w->md.v; w->md.moved = 0; }
+    if(c == LV_EVENT_PRESSED){ lv_anim_delete(w, wheel_anim_cb); w->md.sx = p.x; w->md.sy = p.y; w->md.v0 = w->md.v; w->md.moved = 0; w->md.vel = 0; w->md.pv = w->md.v; w->md.pt = lv_tick_get(); }
     else if(c == LV_EVENT_PRESSING){
         float dy = (p.y - w->md.sy) / 0.72f;
         if((fabsf(dy) > 10 || fabsf((p.x - w->md.sx) / 0.72f) > 10) && !w->md.moved && mouse_claim(M_WHEEL, w)) w->md.moved = 1;   /* a sideways slide (the Back swipe) is no tap either: it must not open the row it ends on */
-        if(w->md.moved){ w->md.v = fminf(w->n - 1 + .3f, fmaxf(-.3f, w->md.v0 - dy / 65.f)); wheel_layout(w); }
+        if(w->md.moved){ w->md.v = fminf(w->n - 1 + .3f, fmaxf(-.3f, w->md.v0 - dy / 65.f)); wheel_layout(w);
+            uint32_t nt = lv_tick_get(), dt = nt - w->md.pt; if(dt >= 16){ float inst = (w->md.v - w->md.pv) * 1000.f / dt; w->md.vel = w->md.vel * .6f + inst * .4f; w->md.pv = w->md.v; w->md.pt = nt; } }
     } else if(c == LV_EVENT_LONG_PRESSED){
         if(w->menu && !w->md.moved && p.y < 80 && A && A->debug) A->debug();
     } else if(c == LV_EVENT_PRESS_LOST){ mouse_release(M_WHEEL, w);
     } else if(c == LV_EVENT_RELEASED){ mouse_release(M_WHEEL, w);
-        if(w->md.moved){ wheel_snap(w, fminf(w->n - 1, fmaxf(0, roundf(w->md.v)))); return; }
+        if(w->md.moved){ float vel = lv_tick_elaps(w->md.pt) > 120 ? 0.f : w->md.vel;   /* a finger that rested before lifting is no flick */
+            float tgt = w->md.v + vel * .22f; if(fabsf(vel) < 3.f) tgt = w->md.v;   /* a flick carries on for about a fifth of a second of its speed, then snaps to a row (like a picker wheel) */
+            wheel_snap(w, fminf(w->n - 1, fmaxf(0, roundf(tgt)))); return; }
         float yc = p.y / 0.72f, bd = 1e9; int pick = -1;       /* a tap: the row under the finger */
         for(int i = 0; i < w->n; i++){ float y = 268 + (i - w->md.v) * 65, d = fabsf(yc - y); if(d < 32 && d < bd){ bd = d; pick = i; } }
         if(pick >= 0){ wheel_snap(w, (float)pick); if(w->hl) pulse(w->hl, 22); w->md.pending = pick; later(wheel_go, w, 110); }
@@ -1881,13 +1884,14 @@ static void artist_tap(lv_event_t *e){ int i = (int)(intptr_t)lv_event_get_user_
 static void song_tap(lv_event_t *e){ int i = (int)(intptr_t)lv_event_get_user_data(e); if(A && A->play_song) A->play_song(i); }
 static void album_tap(lv_event_t *e){ int i = (int)(intptr_t)lv_event_get_user_data(e); if(A && A->open_album) A->open_album(i); }
 
+static int g_nogsb;   /* a page that draws its own scroll marker (Settings: dots) asks scroller() not to attach the arch */
 static lv_obj_t *scroller(lv_obj_t *root, float y, float h, lv_dir_t dir){
     lv_obj_t *c = lv_obj_create(root); lv_obj_remove_style_all(c);
     lv_obj_set_pos(c, 0, S(y)); lv_obj_set_size(c, 360, S(y + h) - S(y));
     lv_obj_set_scroll_dir(c, dir); lv_obj_set_scrollbar_mode(c, LV_SCROLLBAR_MODE_OFF);
     lv_obj_add_flag(c, LV_OBJ_FLAG_SCROLL_MOMENTUM);
     lv_obj_add_flag(c, LV_OBJ_FLAG_CLICKABLE);
-    if(h >= 380) gsb_attach(root, c);   /* long pages (genre songs, album, artist, queue) get the rim thumb + handle */
+    if(h >= 380 && !g_nogsb) gsb_attach(root, c);   /* long pages (genre songs, album, artist, queue) get the rim thumb + handle */
     return c;
 }
 /* the prototype's list mask: rows fade into the background over the top 46 / bottom 76 css px, in proportion to how far the list has scrolled */
@@ -2448,7 +2452,7 @@ static void rg_ev(lv_event_t *e){
 }
 static void rg_make(lv_obj_t *root, lv_obj_t *z, lv_obj_t *sc, sb_t *sb, int n, int rh, int hh, float vh, float view, const char *(*title)(int), float tot){
     memset(&g_rg, 0, sizeof g_rg); g_rg.sc = sc; g_rg.sb = sb; g_rg.n = n; g_rg.rh = rh; g_rg.hh = hh; g_rg.vh = vh; g_rg.view = view; g_rg.title = title;
-    g_rg.H = tot / 2; g_rg.big = g_rg.H > 30.f;   /* only a list long enough to open the arc moves the islands and shows the pin */   /* the open angle grows with the list */
+    g_rg.H = tot / 2; g_rg.big = g_rg.H > 18.f;   /* only a list long enough to open the arc moves the islands and shows the pin */   /* the open angle grows with the list */
     g_rg.tkc = lv_obj_create(root); lv_obj_remove_style_all(g_rg.tkc); lv_obj_set_size(g_rg.tkc, S(500), S(500)); lv_obj_set_pos(g_rg.tkc, 0, 0); lv_obj_remove_flag(g_rg.tkc, LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_SCROLLABLE); lv_obj_set_style_opa_layered(g_rg.tkc, 0, 0);
     for(int i = 0; i < 40; i++){ lv_obj_t *t = R_(g_rg.tkc, 0, 0, 18, 5, 0, K_LIGHT, LV_OPA_COVER); g_rg.tk[i] = t; lv_obj_remove_flag(t, LV_OBJ_FLAG_CLICKABLE); lv_obj_add_flag(t, LV_OBJ_FLAG_HIDDEN); }
     g_rg.mkc = lv_obj_create(g_rg.tkc); lv_obj_remove_style_all(g_rg.mkc); lv_obj_set_size(g_rg.mkc, S(500), S(500)); lv_obj_set_pos(g_rg.mkc, 0, 0); lv_obj_remove_flag(g_rg.mkc, LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_SCROLLABLE);   /* the pin is one layer: stem and head fade together */
@@ -2516,7 +2520,7 @@ static void songs_build(lv_obj_t *root){
     T_(sc, tr("All songs"), 26, 700, 0xffffff, LV_OPA_COVER, 76, 348, 300, 30, LV_TEXT_ALIGN_LEFT);   /* the same header style as "Top songs" / "Albums" on an artist page */
     R_(sc, 0, SL_HH + g_sn * SL_H + 90, 4, 4, 0, 0, LV_OPA_TRANSP);
     g_sview = fmaxf(.1f, fminf(1.f, 370.f / fmaxf(370.f, SL_HH + g_sn * SL_H)));
-    memset(&g_ssb, 0, sizeof g_ssb); sb_make(root, &g_ssb); { lv_obj_t *zz = sb_zone(root, sc); memset(&g_rg, 0, sizeof g_rg); if(g_sn > 300){ lv_obj_remove_event_cb(zz, sbz_ev); float tot = 110.f + 140.f * (g_sn - 300) / 1700.f; if(tot > 320.f) tot = 320.f; rg_make(root, zz, sc, &g_ssb, g_sn, SL_H, SL_HH, 185.f, g_sview, rg_song_title, tot); } }   /* the ring only on a big library; a short one keeps the plain bar */ sb_set(&g_ssb, 0, g_sview);
+    memset(&g_ssb, 0, sizeof g_ssb); sb_make(root, &g_ssb); { lv_obj_t *zz = sb_zone(root, sc); memset(&g_rg, 0, sizeof g_rg); if(g_sn > 120){ lv_obj_remove_event_cb(zz, sbz_ev); float tot = g_sn <= 300 ? 40.f + 70.f * (g_sn - 120) / 180.f : 110.f + 140.f * (g_sn - 300) / 1700.f; if(tot > 320.f) tot = 320.f; rg_make(root, zz, sc, &g_ssb, g_sn, SL_H, SL_HH, 185.f, g_sview, rg_song_title, tot); } }   /* the ring only on a big library; a short one keeps the plain bar */ sb_set(&g_ssb, 0, g_sview);
     lv_obj_remove_flag(sc, LV_OBJ_FLAG_SCROLL_MOMENTUM); memset(&g_thr, 0, sizeof g_thr);
     lv_obj_add_event_cb(sc, ssc_scroll_cb, LV_EVENT_SCROLL, NULL); lv_obj_add_event_cb(sc, ssc_press_cb, LV_EVENT_PRESSED, NULL); lv_obj_add_event_cb(sc, ssc_end_cb, LV_EVENT_SCROLL_END, NULL);
     ssc_sync();
@@ -2977,7 +2981,7 @@ static void hint_exec(void *var, int32_t t){
     float f = hint_shape(g_hp.kind, t);
     switch(g_hp.kind){
     case HK_ROW: hint_row_x((int)lrintf(g_hp.a * f)); break;
-    case HK_Y: lv_obj_set_style_translate_y(g_hp.obj, (int)lrintf(g_hp.a * f), 0); break;
+    case HK_Y: lv_obj_set_style_translate_y(g_hp.obj, (int)lrintf(g_hp.a * f), 0); if(g_nclip && lv_obj_is_valid(g_nclip)) lv_obj_set_style_translate_y(g_nclip, (int)lrintf(g_hp.a * f), 0); break;
     case HK_SCALE: lv_obj_set_style_transform_scale(g_hp.obj, 256 + (int)lrintf(g_hp.a * f), 0); break;
     case HK_SCROLLX: g_dpin = 1; lv_obj_scroll_to_x(g_hp.obj, g_hp.b + (int)lrintf(g_hp.a * f), LV_ANIM_OFF); g_dpin = 0; break;
     case HK_LOCK: u2_lock_hint_drag(-(int)lrintf(g_hp.a * f)); break;
@@ -2988,7 +2992,7 @@ static void hint_restore(void){
     lv_obj_t *o = g_hp.obj; int ok = o && lv_obj_is_valid(o);
     switch(g_hp.kind){
     case HK_ROW: if(g_hp.under && g_sw.row == o && g_sw.on){ lv_obj_set_style_translate_x(o, 0, 0); sw_release_row(0); g_sw.row = NULL; } else if(ok) lv_obj_set_style_translate_x(o, 0, 0); break;
-    case HK_Y: if(ok) lv_obj_set_style_translate_y(o, 0, 0); break;
+    case HK_Y: if(ok) lv_obj_set_style_translate_y(o, 0, 0); if(g_nclip && lv_obj_is_valid(g_nclip)) lv_obj_set_style_translate_y(g_nclip, 0, 0); break;
     case HK_SCALE: if(ok) lv_obj_set_style_transform_scale(o, 256, 0); break;
     case HK_SCROLLX: if(ok){ g_dpin = 1; lv_obj_scroll_to_x(o, g_hp.b, LV_ANIM_OFF); g_dpin = 0; } break;
     case HK_LOCK: u2_lock_hint_drag(0); break;
@@ -3017,7 +3021,7 @@ static void hint_begin(int h){
     } else if(kind == HK_SCALE){ lv_obj_update_layout(o); lv_obj_set_style_transform_pivot_x(o, lv_obj_get_width(o) / 2, 0); lv_obj_set_style_transform_pivot_y(o, lv_obj_get_height(o) / 2, 0); dur = 800; }
     else if(kind == HK_SCROLLX) g_hp.b = (int)lv_obj_get_scroll_x(o);
     else if(kind == HK_ISL){ g_isl_k.pin = g_isl_w.pin = 0; g_isl_k.pt = g_isl_w.pt = lv_tick_get(); g_lyr_drag = 1; ils_run(); }
-    g_hplays[h]++;
+    g_hplays[h]++; fprintf(stderr, "u2hint begin h=%d kind=%d plays=%d\n", h, kind, g_hplays[h]);
     lv_anim_t an; lv_anim_init(&an); lv_anim_set_var(&an, &g_hp); lv_anim_set_exec_cb(&an, hint_exec); lv_anim_set_values(&an, 0, 1000); lv_anim_set_duration(&an, dur);
     lv_anim_set_path_cb(&an, lv_anim_path_linear); lv_anim_set_completed_cb(&an, hint_completed); lv_anim_start(&an);
 }
@@ -3312,16 +3316,17 @@ static void now_build(void){
     /* info sheet: follows the finger upward (the queue opens when it is dragged far enough, or tapped) */
     lv_obj_t *box = lv_obj_create(root); lv_obj_remove_style_all(box); lv_obj_set_size(box, 360, 360); lv_obj_set_pos(box, 0, 0);
     lv_obj_clear_flag(box, LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE);
-    g_nbox = box; lv_obj_add_event_cb(box, nbox_del, LV_EVENT_DELETE, NULL); hint_arm(H_UP, box, HK_Y, -S(26)); hint_arm(H_NPISL, box, HK_ISL, 0);
-    lv_obj_t *sh = R_(box, 122, 318, 256, 182, 35, OVC_, OVA_); skin_box(sh, "npbox");
+    g_nbox = box; lv_obj_add_event_cb(box, nbox_del, LV_EVENT_DELETE, NULL); hint_arm(H_NPISL, box, HK_ISL, 0);
+    lv_obj_t *sh = R_(box, 122, 318, 256, 222, 35, OVC_, OVA_);   /* 40 taller than what shows: its rounded bottom corners sit below the panel, so the bottom edge is square and only the top corners are round */ skin_box(sh, "npbox");
     if(!s){ T_(box, tr("Nothing playing"), 25, 700, OVT_, LV_OPA_COVER, 125, 350, 250, 34, LV_TEXT_ALIGN_CENTER);
             T_(box, tr("Pick a song in Music"), 19, 500, OVM_, LV_OPA_COVER, 125, 392, 250, 26, LV_TEXT_ALIGN_CENTER);
             lv_obj_set_style_bg_opa(arc, LV_OPA_TRANSP, LV_PART_KNOB); lv_obj_set_style_arc_opa(arc, LV_OPA_TRANSP, LV_PART_INDICATOR); }
     lv_obj_set_style_radius(sh, S(35), 0);
+    hint_arm(H_UP, sh, HK_Y, -S(26));   /* the island alone nudges up (not the whole page) */
     lv_obj_add_flag(sh, LV_OBJ_FLAG_CLICKABLE); lv_obj_clear_flag(sh, LV_OBJ_FLAG_GESTURE_BUBBLE);
     lv_obj_add_event_cb(sh, sheet_ev, LV_EVENT_ALL, NULL);
     if(s){
-        lv_obj_t *clip = lv_obj_create(box); lv_obj_remove_style_all(clip); lv_obj_set_pos(clip, S(122), S(318)); lv_obj_set_size(clip, S(256), S(182)); lv_obj_clear_flag(clip, LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE);
+        lv_obj_t *clip = lv_obj_create(box); lv_obj_remove_style_all(clip); lv_obj_set_pos(clip, S(122), S(318)); lv_obj_set_size(clip, S(256), S(222)); lv_obj_clear_flag(clip, LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE);
         lv_obj_set_style_radius(clip, S(35), 0); lv_obj_set_style_clip_corner(clip, true, 0); g_nclip = clip;   /* the island's own shape: what slides out of it is wiped, not faded */
         lv_obj_t *info = lv_obj_create(clip); lv_obj_remove_style_all(info); lv_obj_set_size(info, 360, 360); lv_obj_set_pos(info, -S(122), -S(318)); lv_obj_clear_flag(info, LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE); g_ninfo = info;
         char a[12], b[12]; int left = s->dur_s - D->pos_s;
@@ -3508,6 +3513,16 @@ static void bh_sample_cpu(void){   /* one look at /proc: what each program used 
         for(int i = 0; i < np; i++) if(prev[i].pid == pid){ if(t > prev[i].t) bh_acc_add(nm, t - prev[i].t); break; } }
     closedir(d); memcpy(prev, cur, sizeof(cur[0]) * nc); np = nc;
 }
+extern int ui_screen_backlight_on(void);
+static int rd_str_is(const char *path, const char *want){ char b[24] = ""; FILE *f = fopen(path, "r"); if(!f) return 0; if(fgets(b, sizeof b, f)){} fclose(f); return !strncmp(b, want, strlen(want)); }
+static void bh_sample_hw(void){   /* what is not a program but still drains the battery, in the same unit as a program's CPU time (1 tick = 10 ms of one core at full speed);
+                                   * weights follow the usual phone power-profile ratios: a lit OLED ~ 0.4 of a busy core, the Wi-Fi radio ~ 0.5, Bluetooth ~ 0.12, a USB DAC feeding ~ 0.2 */
+    static uint32_t last; uint32_t now = lv_tick_get(); if(!last){ last = now; return; } uint32_t ms = now - last; last = now; if(ms > 300000) return;
+    uint32_t tk = ms / 10;   /* ticks the interval holds for one core */
+    if(ui_screen_backlight_on()) bh_acc_add("Screen", tk * 40 / 100);
+    if(rd_str_is("/sys/class/net/wlan0/operstate", "up")) bh_acc_add("Wi-Fi", tk * 50 / 100);
+    if(rd_str_is("/sys/class/bluetooth/hci0/power/runtime_status", "active")) bh_acc_add("Bluetooth", tk * 12 / 100);
+}
 static void bh_close_slot(int slot){   /* the half hour is over: keep its biggest six programs */
     if(slot < 0 || slot >= 48) return; for(int a = 0; a < g_bnacc; a++) for(int b = a + 1; b < g_bnacc; b++) if(g_bacc[b].t > g_bacc[a].t){ bp_t x = g_bacc[a]; g_bacc[a] = g_bacc[b]; g_bacc[b] = x; }
     memset(g_bp[slot], 0, sizeof g_bp[slot]); for(int k = 0; k < BH_NP && k < g_bnacc; k++) g_bp[slot][k] = g_bacc[k]; g_bnacc = 0; memset(g_bacc, 0, sizeof g_bacc);
@@ -3516,11 +3531,11 @@ static void bh_tick(lv_timer_t *t){
     (void)t; if(!D) return; time_t tt = time(NULL); struct tm tm; localtime_r(&tt, &tm); int day = tm.tm_year * 400 + tm.tm_yday, slot = (tm.tm_hour * 60 + tm.tm_min) / 30;
     if(g_bh_day < 0) bh_load(day);
     if(day != g_bh_day){ bh_reset(day); g_bh_slot = -1; }
-    bh_sample_cpu();
+    bh_sample_cpu(); bh_sample_hw();
     if(slot != g_bh_slot){ if(g_bh_slot >= 0 && g_bh_slot < slot) bh_close_slot(g_bh_slot); g_bh_slot = slot; if(D->batt >= 0) g_bh[slot] = D->batt; bh_save(); }
     else if(D->batt >= 0) g_bh[slot] = D->batt;
 }
-static void set_build(void); static lv_obj_t *g_setsc; static int g_set_sy;
+static void set_build(void); static lv_obj_t *g_setsc; static int g_set_sy; static lv_obj_t *g_setdots[12]; static int g_setdn; static void set_dots_upd(lv_event_t *e);
 static void set_so_pick(lv_event_t *e){ int i = (int)(intptr_t)lv_event_get_user_data(e); if(i >= 0 && i < 5) (void)cfg_set_int("screenoff_idx", i); set_build(); }
 extern int cfg_get_int(const char *key, int def); extern int cfg_set_int(const char *key, int v);
 int u2_fixhdr(void){ return cfg_get_int("flac_repair", 0); }   /* the same switch as Library > Maintenance > Repair FLAC Files: off by default */
@@ -3595,7 +3610,9 @@ static void bat_page(lv_obj_t *root){
     T_(root, "0:00", 14, 600, 0x808080, LV_OPA_COVER, gx, gy + gh + 4, 60, 18, LV_TEXT_ALIGN_LEFT); T_(root, "12:00", 14, 600, 0x808080, LV_OPA_COVER, gx + gw / 2 - 30, gy + gh + 4, 60, 18, LV_TEXT_ALIGN_CENTER); T_(root, "24:00", 14, 600, 0x808080, LV_OPA_COVER, gx + gw - 60, gy + gh + 4, 60, 18, LV_TEXT_ALIGN_RIGHT);
     lv_obj_t *m = R_(root, 195, 330, 110, 32, 16, 0x2a2a2a, LV_OPA_COVER); T_(m, g_bmode ? tr("Line") : tr("Bars"), 17, 650, 0xffffff, LV_OPA_COVER, 0, 0, 110, 32, LV_TEXT_ALIGN_CENTER); hit(m, bat_mode, NULL);
 }
+static void set_radios(lv_event_t *e);
 static void set_sv_pick(lv_event_t *e){ int i = (int)(intptr_t)lv_event_get_user_data(e); if(i >= 0 && i < 3) (void)cfg_set_int("ui2_saver", i); set_build(); }
+static void set_radios(lv_event_t *e){ (void)e; (void)cfg_set_int("ui2_radios_page", !cfg_get_int("ui2_radios_page", 0)); set_build(); }
 static const int AO_SECS[5] = { 30, 120, 300, 600, 0 };   /* Auto shutdown choices: 30 s, 2, 5, 10 min, never */
 int u2_autooff_secs(int stock){   /* what the player's idle power-off timer uses: the Auto shutdown choice (else the stock one), at most 30 s while the battery saver is on */
     int v = cfg_get_int("ui2_autooff_s", -1), s = v < 0 ? stock : v;
@@ -3624,12 +3641,15 @@ static void set_build(void){
     if(g_spage == 4){
         T_(root, tr("Battery"), 22, 650, 0x808080, LV_OPA_COVER, 50, 80, 400, 30, LV_TEXT_ALIGN_CENTER);
         char bt[40]; snprintf(bt, sizeof bt, "%d%%%s", D && D->batt >= 0 ? D->batt : 0, D && D->charging ? "  charging" : ""); T_(root, bt, 34, 700, 0xffffff, LV_OPA_COVER, 50, 112, 400, 42, LV_TEXT_ALIGN_CENTER);
-        T_(root, tr("Battery saver"), 17, 650, 0x808080, LV_OPA_COVER, 85, 168, 330, 22, LV_TEXT_ALIGN_LEFT);
+        lv_obj_t *sc = scroller(root, 160, 300, LV_DIR_VER);   /* more rows than the lower part of the round screen holds: they scroll */
+        T_(sc, tr("Battery saver"), 17, 650, 0x808080, LV_OPA_COVER, 85, 4, 330, 22, LV_TEXT_ALIGN_LEFT);
         static const char *const N[3] = { "Off", "Auto (at 20%)", "On" };
         int cur = cfg_get_int("ui2_saver", 1);
-        for(int i = 0; i < 3; i++){ int sel = cur == i; lv_obj_t *b = set_row(root, 192 + i * 58, tr(N[i]), set_sv_pick, (void *)(intptr_t)i, sel ? 0x122015 : 0x0e0e0e, 0xffffff);
+        for(int i = 0; i < 3; i++){ int sel = cur == i; lv_obj_t *b = set_row(sc, 30 + i * 58, tr(N[i]), set_sv_pick, (void *)(intptr_t)i, sel ? 0x122015 : 0x0e0e0e, 0xffffff);
             if(sel) R_(b, 290, 19, 16, 16, 8, 0x5fd47a, LV_OPA_COVER); }
-        set_row(root, 192 + 3 * 58 + 8, tr("Battery Usage"), set_goto, (void *)1, 0x0e0e0e, 0xffffff);
+        set_switch_row(sc, 30 + 3 * 58 + 8, tr("Radios on their page"), cfg_get_int("ui2_radios_page", 0), set_radios);
+        set_row(sc, 30 + 4 * 58 + 16, tr("Battery Usage"), set_goto, (void *)1, 0x0e0e0e, 0xffffff);
+        R_(sc, 0, 30 + 5 * 58 + 80, 10, 10, 0, 0, LV_OPA_TRANSP);
         return;
     }
     if(g_spage == 3){
@@ -3648,7 +3668,7 @@ static void set_build(void){
             if(sel) R_(b, 290, 19, 16, 16, 8, 0x5fd47a, LV_OPA_COVER); }
         return;
     }
-    lv_obj_t *sc = scroller(root, 70, 380, LV_DIR_VER); g_setsc = sc;   /* the rows scroll: there are more of them than the screen holds */
+    g_nogsb = 1; lv_obj_t *sc = scroller(root, 70, 380, LV_DIR_VER); g_nogsb = 0; g_setsc = sc;   /* the rows scroll: there are more of them than the screen holds */
     int y = 14;
     set_row(sc, y, "diskOS settings", set_disk, NULL, 0x0e0e0e, 0xffffff); y += 62;
     set_row(sc, y, "SSH", set_ssh, NULL, 0x0e0e0e, 0xffffff); y += 62;
@@ -3657,15 +3677,26 @@ static void set_build(void){
       lv_obj_t *b = set_row(sc, y, tr(lab), set_goto, (void *)2, 0x0e0e0e, 0xffffff); (void)t; (void)v; (void)b; y += 62; }
     set_row(sc, y, tr("Screen off"), set_goto, (void *)3, 0x0e0e0e, 0xffffff); y += 62;
     set_row(sc, y, tr("Eject SD card"), set_eject, NULL, 0x0e0e0e, 0xffffff); y += 62;
-    set_switch_row(sc, y, tr("Repair FLAC headers"), u2_fixhdr(), set_fixhdr); y += 62;   /* off by default: when on, a song file with no usable header may be rewritten on the card */
+    set_switch_row(sc, y, tr("Repair file headers"), u2_fixhdr(), set_fixhdr); y += 62;   /* off by default: when on, a song file with no usable header may be rewritten on the card */
     set_switch_row(sc, y, tr("Invert on dark covers"), cfg_get_int("ui2_invdark", 1), set_invdark); y += 62;
     set_switch_row(sc, y, tr("Hints"), u2_hints_on(), set_hints); y += 62;
     set_row(sc, y, tr("Power off"), set_confirm, (void *)1, 0x1d0b09, 0xff7a6f); y += 62;
     set_row(sc, y, tr("Restart"), set_confirm, (void *)0, 0x1d0b09, 0xff7a6f); y += 62;
     R_(sc, 0, y, 10, 40, 0, 0, LV_OPA_TRANSP);   /* room under the last row */
+    { int nd = (y - 14) / 62; if(nd > 12) nd = 12; if(nd < 2) nd = 2;   /* one dot per row, down the right rim like the menu's: the one in the accent is where you are */
+      static lv_obj_t *dots[12]; g_nobind = 1;
+      for(int i = 0; i < nd; i++){ float dy = (i - (nd - 1) / 2.f) * 17.f, x = 250.f + sqrtf(236.f * 236.f - dy * dy) - 4.5f + 2.f; dots[i] = R_(root, x, 250.f + dy - 4.5f, 9, 9, -1, u2r()->line, LV_OPA_COVER); lv_obj_remove_flag(dots[i], LV_OBJ_FLAG_CLICKABLE); }
+      g_nobind = 0; g_setdn = nd; memcpy(g_setdots, dots, sizeof(lv_obj_t *) * nd);
+      lv_obj_add_event_cb(sc, set_dots_upd, LV_EVENT_SCROLL, NULL); set_dots_upd(NULL); }
     lv_obj_update_layout(sc); lv_obj_scroll_to_y(sc, g_set_sy, LV_ANIM_OFF);   /* a tap on a row leaves the page where it was */
 }
 void u2_set_refresh(void){ if(g_sroot){ g_spage = 0; g_set_sy = 0; set_build(); } }
+static void set_dots_upd(lv_event_t *e){
+    (void)e; if(!g_setsc || !lv_obj_is_valid(g_setsc) || g_setdn < 2) return;
+    int mx = lv_obj_get_scroll_bottom(g_setsc) + lv_obj_get_scroll_y(g_setsc); if(mx < 1) mx = 1;
+    int cur = (int)lrintf((float)lv_obj_get_scroll_y(g_setsc) / mx * (g_setdn - 1)); if(cur < 0) cur = 0; if(cur >= g_setdn) cur = g_setdn - 1;
+    for(int i = 0; i < g_setdn; i++) if(g_setdots[i] && lv_obj_is_valid(g_setdots[i])) skin_dot(g_setdots[i], i == cur, u2r()->a1, u2r()->line);
+}
 void u2_set_create(lv_obj_t *root){ g_sroot = root; set_build(); lv_timer_create(bh_tick, 60000, NULL); bh_tick(NULL); }
 
 /* ---- Themes: a honeycomb of bubbles (or a list). Drag to browse; tap the middle bubble to set that theme: the whole UI changes and a "Keep these changes?"

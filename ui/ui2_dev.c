@@ -410,10 +410,24 @@ static void stats_poll(void){
         for(char *p = al; *p; p++) if(*p == '\t' || *p == '\n') *p = ' ';
         pos = DATA.pos_s; dur = sg->dur_s; t0 = time(NULL); started = DATA.playing || pos > 0; }
 }
+/* "Radios only on their page": Wi-Fi and Bluetooth go off after half a minute away from their own page (Wi-Fi: also never while casting; Bluetooth: never while a device is connected),
+ * and come back on when their page is opened. Only a radio this switch turned off is ever turned back on. */
+#include "playback.h"
+static int bt_has_link(void){ DIR *d = opendir("/sys/class/bluetooth"); if(!d) return 0; struct dirent *e; int n = 0; while((e = readdir(d))) if(!strncmp(e->d_name, "hci0:", 5)) n++; closedir(d); return n > 0; }
+static void radios_poll(void){
+    static int off_wifi, off_bt; static uint32_t away; int on = cfg_get_int("ui2_radios_page", 0) != 0; int scr = screen_current();
+    int on_w = scr == SCR_WIFI || scr == SCR_WIFI_INFO, on_b = scr == SCR_BT || scr == SCR_BT_INFO;
+    if(!on || on_w || on_b || !away){ if(on_w || on_b || !on) away = 0; if(!away && on && !on_w && !on_b) away = lv_tick_get() | 1; }
+    if(!on || on_w){ if(off_wifi){ off_wifi = 0; wifi_power_set(1); } }
+    if(!on || on_b){ if(off_bt){ off_bt = 0; bt_power_set(1); } }
+    if(!on || !away || lv_tick_elaps(away) < 30000) return;
+    if(!off_wifi && wifi_control_on() && playback_source() != PB_SRC_CAST && !wifi_power_pending()){ off_wifi = 1; wifi_power_set(0); fprintf(stderr, "u2radios: wifi off (away from its page)\n"); }
+    if(!off_bt && bt_control_on() && !bt_has_link() && !bt_power_pending()){ off_bt = 1; bt_power_set(0); fprintf(stderr, "u2radios: bluetooth off (away from its page)\n"); }
+}
 void u2dev_batt_poll(void){   /* the battery and the charger are read every 2 s on their own, so the island follows them between screen changes */
     static uint32_t last; static int have; if(have && lv_tick_elaps(last) < 2000) return; have = 1; last = lv_tick_get();
     DATA.batt = batt_pct(); { long cur = 0; int rep = 0; DATA.charging = power_charging(&cur, &rep) > 0; }
-    stats_poll();
+    stats_poll(); radios_poll();
     {   /* battery saver caps the CPU one step below its top speed (when the kernel offers frequency steps); the cap is lifted again when it ends */
         static int was = -1; int now = u2_saver() ? 1 : 0;
         if(now != was){ was = now; FILE *f = fopen("/sys/devices/system/cpu/cpu0/cpufreq/scaling_available_frequencies", "r");
@@ -432,7 +446,7 @@ static void light_refresh(void){
     if(pend_play >= 0){ if(DATA.playing == pend_play || lv_tick_get() - pend_pt > 3000) pend_play = -1; else DATA.playing = pend_play; }
     if(DATA.playing && !hold_play && ui_local_pcm_paused()) DATA.playing = 0;
     if(hold_play_until){ if((int32_t)(lv_tick_get() - hold_play_until) < 0) DATA.playing = 1; else hold_play_until = 0; }   /* the output itself says paused: no waiting ~1.6 s for the position to stall (not while a tap's play is still starting) */   /* a tapped play/pause stands until the player agrees (or 3 s pass) */
-    { static int lq = -1; if(DATA.playing != lq){ lq = DATA.playing; fprintf(stderr, "pausedbg: ui playing=%d t=%u\n", DATA.playing, lv_tick_get()); fflush(stderr); } }
+    { static int lq = -1; if(DATA.playing != lq){ lq = DATA.playing; fprintf(stderr, "pausedbg: ui playing=%d t=%u src=%d scr=%d pcm_paused=%d hold=%d\n", DATA.playing, lv_tick_get(), ui_get_source_mode(), screen_current(), ui_local_pcm_paused(), hold_play_until != 0); fflush(stderr); } }   /* src 1 = USB DAC: a dropout after leaving Now Playing shows its screen and the output state here */
     int pend_idx = BR.sent_id > 0 ? uq_idx(BR.sent_id) : -1;   /* a song the queue has just asked for shows as playing at once; the player catches up a moment later */
     if(pend_idx >= 0 && pend_idx < DATA.n_songs){
         static int seen = -2; u2_song *s = &SNG[DATA.n_songs]; *s = SNG[pend_idx]; DATA.now = DATA.n_songs; DATA.pos_s = 0;

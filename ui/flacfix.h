@@ -8,6 +8,8 @@
 #include <stdio.h>
 #include <stdint.h>
 #include <unistd.h>
+#include <string.h>
+#include <strings.h>
 extern int ui_screen_backlight_on(void) __attribute__((weak));
 extern int cfg_get_int(const char *key, int def) __attribute__((weak));
 static int ff_battery_ok(void){
@@ -21,8 +23,42 @@ static int g_ff_seen, g_ff_said;   /* files that need the repair and did not get
 #define FF_PENDING "/usr/data/flac_repair_pending"
 static int ff_guards(void){ return ui_screen_backlight_on() && ff_battery_ok(); }
 static void ff_defer(const char *path){ FILE *p = fopen(FF_PENDING, "a"); if(p){ fprintf(p, "%s\n", path); fclose(p); } }
+/* MP3: a Xing/Info tag that promises a frame count and carries 0 (what an encoder writing to a pipe leaves behind) makes a player show no length. The frame count (and the byte
+ * count, when the tag has that field) is counted off the file and written into the tag's own fields: 4 or 8 bytes in place, the audio and tags stay as they were.
+ * 1 = filled in, 0 = nothing to do, -1 = not allowed right now, -2 = write failed. */
+static int ff_is_mp3(const char *path){ size_t n = strlen(path); return n > 4 && (!strcasecmp(path + n - 4, ".mp3")); }
+static int mp3fix_file(FILE *f, const char *path){
+    off_t fsz = ad_size(f); if(fsz < 2048) return 0;
+    off_t start = ad_skip_id3(f, fsz), end = fsz; unsigned char tg[3];
+    if(fsz >= 128 && ad_read_at(f, fsz - 128, tg, 3) && !memcmp(tg, "TAG", 3)) end = fsz - 128;
+    ad_mpa m; off_t fr = ad_mpa_sync(f, start, end, &m); if(fr < 0 || m.layer != 3) return 0;
+    int side = m.ver == 1 ? (m.mono ? 17 : 32) : (m.mono ? 9 : 17); unsigned char x[16];
+    off_t xo = fr + 4 + (m.crc ? 2 : 0) + side; if(xo + 16 > fr + m.len || !ad_read_at(f, xo, x, 16)) return 0;
+    if(memcmp(x, "Xing", 4) && memcmp(x, "Info", 4)) return 0;
+    uint32_t flags = ad_be32(x + 4); if(!(flags & 1) || ad_be32(x + 8) != 0) return 0;   /* only the "promised, but empty" case: nothing is ever moved */
+    if(!cfg_get_int("flac_repair", 0)){ g_ff_seen++; return 0; }
+    if(!ff_guards()) return -1;
+    uint32_t frames = 0; off_t pos = fr;   /* the first frame is the tag's own: it is not audio */
+    unsigned char h[4]; ad_mpa a;
+    while(pos + 4 <= end && frames < 400000){
+        if(!ad_read_at(f, pos, h, 4) || !ad_mpa_hdr(h, &a) || a.ver != m.ver || a.sr != m.sr) break;
+        if(pos != fr) frames++;
+        pos += a.len;
+        if((frames & 2047) == 2047 && !ff_guards()) return -1;
+    }
+    if(frames < 10) return 0;
+    unsigned char nw[8]; off_t wl = 4; nw[0] = (unsigned char)(frames >> 24); nw[1] = (unsigned char)(frames >> 16); nw[2] = (unsigned char)(frames >> 8); nw[3] = (unsigned char)frames;
+    if((flags & 2) && ad_be32(x + 12) == 0){ uint32_t by = (uint32_t)(pos - fr - m.len); nw[4] = (unsigned char)(by >> 24); nw[5] = (unsigned char)(by >> 16); nw[6] = (unsigned char)(by >> 8); nw[7] = (unsigned char)by; wl = 8; }
+    FILE *w = fopen(path, "r+b"); if(!w) return 0;
+    int ok = fseeko(w, xo + 8, SEEK_SET) == 0 && fwrite(nw, 1, (size_t)wl, w) == (size_t)wl && fflush(w) == 0 && fsync(fileno(w)) == 0;
+    unsigned char chk[8]; if(ok) ok = fseeko(w, xo + 8, SEEK_SET) == 0 && fread(chk, 1, (size_t)wl, w) == (size_t)wl && !memcmp(chk, nw, (size_t)wl);
+    fclose(w);
+    fprintf(stderr, "flacfix: mp3 %s frames=%u\n", ok ? "header filled in" : "write failed", frames); fflush(stderr);
+    return ok ? 1 : -2;
+}
 /* writes the length into the header of `path` (f: an open read handle on it). 1 = filled in, 0 = nothing to do, -1 = wanted but not allowed right now (dark panel / low battery) */
 static int flacfix_file(FILE *f, const char *path){
+    if(ff_is_mp3(path)) return mp3fix_file(f, path);
     off_t fsz = ad_size(f), at = 0; unsigned long long ts = 0;
     if(fsz < 64 || !ad_flac_repairable(f, fsz, &at, &ts)) return 0;
     if(!cfg_get_int("flac_repair", 0)){ g_ff_seen++; return 0; }   /* repair is off: only note that such a file exists, so the user can be told once */
