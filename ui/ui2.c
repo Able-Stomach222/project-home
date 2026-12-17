@@ -440,6 +440,7 @@ static lv_obj_t *g_toast;
 static void toast_del(lv_event_t *e){ if(g_toast == lv_event_get_target(e)) g_toast = NULL; }
 void u2_toast_pub(const char *msg);
 static void toast_fade_exec(void *o, int32_t v){ lv_obj_set_style_opa(o, v, 0); }
+static void toast_in_exec(void *o, int32_t v){ lv_obj_set_style_opa(o, v * 255 / 1000, 0); lv_obj_set_style_translate_y(o, -(1000 - v) * S(26) / 1000, 0); }   /* slides down into place while it becomes solid */
 static void toast_fade_done(lv_anim_t *a){ lv_obj_delete(a->var); }
 static int mini_up(void);
 static void toast_pos_tick(lv_timer_t *t){   /* the pill rides just above the Now Playing island; with none up it sits where the island would be, and glides up when a song starts */
@@ -456,10 +457,12 @@ static void toast_show(const char *msg, int big){   /* big: a few lines that sta
 #endif
     if(!big){ if(lv_text_get_width(msg, strlen(msg), FN(19, 600), 0) / 0.72f > 214){ sh = 1; if(lv_text_get_width(msg, strlen(msg), FN(15, 600), 0) / 0.72f > 214){ big = 1; sh = 2; } } }
     lv_obj_t *top = lv_layer_top(); if(!top) return;
-    lv_obj_t *p = big ? R_(top, 60, 236, 240, 76, 14, 0x000000, 215) : R_(top, 135, mini_up() ? 340 : 407, 230, 44, -1, 0x000000, 170); g_toast = p; if(!big) lv_timer_create(toast_pos_tick, 16, NULL); skin_box(p, big ? "toast_big" : "toast");
+    float pw = 230; if(!big){ pw = lv_text_get_width(msg, strlen(msg), FN(sh ? 15 : 19, 600), 0) / 0.72f + 44; if(pw < 120) pw = 120; if(pw > 420) pw = 420; }   /* the pill is as wide as its words */
+    lv_obj_t *p = big ? R_(top, 60, 236, 240, 76, 14, 0x000000, 215) : R_(top, 250 - pw / 2, mini_up() ? 340 : 407, pw, 44, -1, 0x000000, 170); g_toast = p; if(!big) lv_timer_create(toast_pos_tick, 16, NULL); skin_box(p, big ? "toast_big" : "toast");
     lv_obj_add_event_cb(p, toast_del, LV_EVENT_DELETE, NULL);
     lv_obj_remove_flag(p, LV_OBJ_FLAG_CLICKABLE);
-    if(big) T_(p, msg, 15, 600, 0xffffff, LV_OPA_COVER, 8, 6, 224, 64, LV_TEXT_ALIGN_CENTER); else T_(p, msg, sh ? 15 : 19, 600, 0xffffff, LV_OPA_COVER, 0, 0, 230, 44, LV_TEXT_ALIGN_CENTER);
+    if(big) T_(p, msg, 15, 600, 0xffffff, LV_OPA_COVER, 8, 6, 224, 64, LV_TEXT_ALIGN_CENTER); else T_(p, msg, sh ? 15 : 19, 600, 0xffffff, LV_OPA_COVER, 0, 0, pw, 44, LV_TEXT_ALIGN_CENTER);
+    { lv_anim_t ai; lv_anim_init(&ai); lv_anim_set_var(&ai, p); lv_anim_set_exec_cb(&ai, toast_in_exec); lv_anim_set_values(&ai, 0, 1000); lv_anim_set_duration(&ai, 260); lv_anim_set_path_cb(&ai, lv_anim_path_ease_out); lv_anim_start(&ai); }
     lv_anim_t a; lv_anim_init(&a); lv_anim_set_var(&a, p); lv_anim_set_exec_cb(&a, toast_fade_exec);
     lv_anim_set_values(&a, 255, 0); lv_anim_set_delay(&a, sh == 2 ? 2600 : big ? 5500 : 1300); lv_anim_set_duration(&a, 240);
     lv_anim_set_completed_cb(&a, toast_fade_done); lv_anim_start(&a);
@@ -1172,7 +1175,7 @@ lv_obj_t *u2_lock_hint(lv_obj_t *p){
         g_hint_t = im; g_hint_y = lv_obj_get_y(im); lv_obj_add_event_cb(im, hint_gone, LV_EVENT_DELETE, NULL); hint_apply(); hint_arm(H_LOCK, im, HK_LOCK, 24); return im;
     }
     /* stock: the words in the current language, white over a one-pixel black shadow, in the interface font (so every language is covered) */
-    const char *txt = tr("Swipe down to unlock"); const lv_font_t *f = FN(15, 500);
+    const char *txt = tr("Swipe up to unlock"); const lv_font_t *f = FN(15, 500);
     lv_obj_t *sh = NULL, *t = NULL;
     for(int k = 0; k < 2; k++){
         lv_obj_t *l = lv_label_create(p); lv_label_set_long_mode(l, LV_LABEL_LONG_DOT);
@@ -2290,7 +2293,7 @@ static void cnt_tick(lv_timer_t *tm){   /* "1340/2500": always while the thumb i
     uint32_t now = lv_tick_get(); float sp = g_rg.sp * expf(-(float)(now - g_rg.spt) / 140.f), o = g_rg.on ? 1.f : sp / 1100.f; if(o > 1.f) o = 1.f; if(o < .02f) o = 0.f;
     if(o > 0.f){ int mx = g_rg.mx > 2 ? g_rg.mx : 1; float fr = g_rg.on ? g_rg.frac : lv_obj_get_scroll_y(g_rg.sc) / (float)mx; int kk = rg_kof(fr); if(kk < 0) kk = 0; if(kk >= g_rg.n) kk = g_rg.n - 1;
         char tb[32]; snprintf(tb, sizeof tb, "%d/%d", kk + 1, g_rg.n); if(strcmp(lv_label_get_text(g_rg.cnt), tb)) lv_label_set_text(g_rg.cnt, tb);
-        lv_obj_set_y(g_rg.cnt, S(mini_up() ? 350 : 436)); }   /* above the Now Playing island when it is up */
+        lv_obj_update_layout(g_rg.cnt); lv_obj_set_pos(g_rg.cnt, S(250) - lv_obj_get_width(g_rg.cnt) / 2, S(mini_up() ? 350 : 436)); }   /* above the Now Playing island when it is up */
     lv_obj_set_style_opa(g_rg.cnt, (int)(255.f * o), 0);
 }
 static void rg_pill_tick(lv_timer_t *tm){   /* the letter bubble is a small spring: it trails the finger, leads a little when the finger moves left, and wobbles */
@@ -2456,7 +2459,7 @@ static void rg_make(lv_obj_t *root, lv_obj_t *z, lv_obj_t *sc, sb_t *sb, int n, 
     g_rg.shd = lv_arc_create(root); lv_obj_remove_style_all(g_rg.shd); lv_obj_set_size(g_rg.shd, S(492), S(492)); lv_obj_set_pos(g_rg.shd, S(250) - S(492) / 2, S(250) - S(492) / 2); lv_arc_set_rotation(g_rg.shd, 0); lv_arc_set_range(g_rg.shd, 0, 1); lv_arc_set_value(g_rg.shd, 0);
     lv_obj_set_style_arc_width(g_rg.shd, S(20), LV_PART_MAIN); lv_obj_set_style_arc_rounded(g_rg.shd, true, LV_PART_MAIN); lv_obj_set_style_arc_color(g_rg.shd, C(0x000000), LV_PART_MAIN); lv_obj_set_style_arc_opa(g_rg.shd, 120, LV_PART_MAIN); lv_obj_remove_flag(g_rg.shd, LV_OBJ_FLAG_CLICKABLE); lv_obj_set_style_opa(g_rg.shd, 0, 0); lv_arc_set_bg_angles(g_rg.shd, 332, 28);
     lv_obj_move_to_index(g_rg.shd, lv_obj_get_index(sb->trk));   /* just under the track: a thin dark edge hugging the arc */
-    g_rg.cnt = T_(root, "", 26, 700, K_LIGHT, LV_OPA_COVER, 170, 436, 160, 36, LV_TEXT_ALIGN_CENTER); lv_obj_set_style_bg_color(g_rg.cnt, C(0x000000), 0); lv_obj_set_style_bg_opa(g_rg.cnt, 200, 0); lv_obj_set_style_radius(g_rg.cnt, S(18), 0); lv_obj_set_style_pad_top(g_rg.cnt, S(2), 0); lv_obj_remove_flag(g_rg.cnt, LV_OBJ_FLAG_CLICKABLE); lv_obj_set_style_opa(g_rg.cnt, 0, 0);   /* where the bottom island sits: your place among this letter's songs, shown while you scrub fast */
+    g_rg.cnt = T_(root, "", 26, 700, K_LIGHT, LV_OPA_COVER, 170, 436, 160, 36, LV_TEXT_ALIGN_CENTER); lv_obj_set_style_bg_color(g_rg.cnt, C(0x000000), 0); lv_obj_set_style_bg_opa(g_rg.cnt, 77, 0); lv_obj_set_style_radius(g_rg.cnt, S(5), 0); lv_obj_set_style_pad_hor(g_rg.cnt, S(9), 0); lv_obj_set_style_pad_ver(g_rg.cnt, S(2), 0); lv_obj_set_style_pad_bottom(g_rg.cnt, S(5), 0); lv_obj_set_width(g_rg.cnt, LV_SIZE_CONTENT); lv_obj_set_height(g_rg.cnt, LV_SIZE_CONTENT); lv_obj_remove_flag(g_rg.cnt, LV_OBJ_FLAG_CLICKABLE); lv_obj_set_style_opa(g_rg.cnt, 0, 0);   /* where the bottom island sits: your place among this letter's songs, shown while you scrub fast */
     if(g_cnt_tm) lv_timer_delete(g_cnt_tm); g_cnt_tm = lv_timer_create(cnt_tick, 50, NULL);
     g_rg.ln2 = lv_line_create(root); lv_obj_remove_flag(g_rg.ln2, LV_OBJ_FLAG_CLICKABLE); lv_obj_set_pos(g_rg.ln2, 0, 0); lv_obj_set_style_line_width(g_rg.ln2, S(4), 0); lv_obj_set_style_line_color(g_rg.ln2, C(K_LIGHT), 0); lv_obj_set_style_line_rounded(g_rg.ln2, true, 0); lv_obj_set_style_opa(g_rg.ln2, 0, 0);
     g_rg.lp2[0] = g_rg.lp2[1] = (lv_point_precise_t){ 0, 0 }; lv_line_set_points(g_rg.ln2, g_rg.lp2, 2);
@@ -2670,7 +2673,7 @@ static void nsk_set(int pct){
     if(!D || D->now < 0) return;
     const u2_song *sg = &D->songs[D->now]; int t = sg->dur_s * pct / 100, left = sg->dur_s - t; char b[40];
     if(g_nsk){ snprintf(b, sizeof b, "%d:%02d / -%d:%02d", t / 60, t % 60, left / 60, left % 60); lv_label_set_text(g_nsk, b); }
-    if(g_nlA && g_nlB){ char a[12], c[12]; snprintf(a, sizeof a, "%d:%02d", t / 60, t % 60); snprintf(c, sizeof c, "-%d:%02d", left / 60, left % 60); lv_label_set_text(g_nlA, a); lv_label_set_text(g_nlB, c); }
+    if(g_nlA && g_nlB){ char a[12], c[12]; snprintf(a, sizeof a, "%d:%02d", t / 60, t % 60); snprintf(c, sizeof c, "-%d:%02d", left / 60, left % 60); lv_label_set_text(g_nlA, a); lv_label_set_text(g_nlB, c); lv_obj_set_style_text_color(g_nlA, C(tow_(OVM_, .35f)), 0); lv_obj_set_style_text_color(g_nlB, C(OVM_), 0); }
 }
 /* ---- Now Playing physics ----------------------------------------------------------------------------------------------------
  * The disc and the ring are two small spring systems rather than keyframes. Each has a soft side (inertia, lag, overshoot) and hard limits
@@ -2947,7 +2950,8 @@ static void hint_stop(void);
 int u2_hints_on(void){ hints_load(); return g_hon; }
 static int hint_done(int h){ hints_load(); return !g_hon || ((g_hmask >> h) & 1u); }
 void u2_hints_set(int on){ hints_load(); g_hon = on ? 1 : 0; g_hmask = on ? 0u : ((1u << H_N) - 1u); for(int i = 0; i < H_N; i++) g_hplays[i] = 0; hints_save(); hint_stop(); }
-void u2_hint_mark(int h){ hints_load(); if(h < 0 || h >= H_N || ((g_hmask >> h) & 1u)) return; g_hmask |= 1u << h; hints_save(); if(g_hp.h == h) hint_stop(); }
+void u2_hint_mark(int h){ hints_load(); if(h < 0 || h >= H_N || ((g_hmask >> h) & 1u)) return; g_hmask |= 1u << h; if(g_hmask == (1u << H_N) - 1u) g_hon = 0;   /* every hint shown and used: the switch turns itself off */
+    hints_save(); if(g_hp.h == h) hint_stop(); }
 static float hint_shape(int kind, int32_t t){   /* 0 .. 1 .. 0 over t = 0..1000 */
     if(kind == HK_SCALE){ if(t < 400){ float u = t / 400.f, q = 1 - u; return 1 - q * q * q; } float u = (t - 400) / 600.f; if(u > 1) u = 1; return 1 - u * u * (3 - 2 * u); }   /* a quick swell, then back */
     if(t < 620){ float u = t / 620.f, q = 1 - u; return 1 - q * q * q * q; }   /* eases out and slows to a stop at the far end, like a string at its limit ... */
@@ -3012,20 +3016,22 @@ static void hint_begin(int h){
 }
 static void hint_poll(lv_timer_t *t){
     (void)t; if(g_hp.h >= 0 || lv_tick_get() < g_h_gap || u2_saver() || !u2_hints_on() || hint_pressed()) return;
+    int pick = -1;
     for(int h = 0; h < H_N; h++){
         lv_obj_t *o = g_ha_obj[h]; if(!o) continue;
         if(!lv_obj_is_valid(o)){ g_ha_obj[h] = NULL; continue; }
         if(hint_done(h) || g_hplays[h] >= 3 || lv_tick_elaps(g_ha_t0[h]) < 1100 || !lv_obj_is_visible(o)) continue;
         if(h == H_SONGQ && (lv_tick_elaps(g_ssc_move) < 900 || lv_anim_get(&g_thr, thr_exec) || g_rg.on)) continue;   /* only while the list is still */
         if(h == H_DIAL && (lv_obj_get_scroll_x(o) != 0 || lv_obj_get_scroll_right(o) <= 0)) continue;
-        if((h == H_NPISL || h == H_UP) && (g_npull || g_lyr_drag || g_seeking || g_nhide || lv_obj_get_style_opa_layered(o, 0) < 200 || (h == H_NPISL && LYR_ON))) continue;
-        hint_begin(h); return;
+        if((h == H_NPISL || h == H_UP) && (g_npull || g_lyr_drag || g_seeking || lv_obj_get_style_opa_layered(o, 0) < 200 || (h == H_NPISL && LYR_ON))) continue;
+        if(pick < 0 || g_hplays[h] < g_hplays[pick]) pick = h;   /* the hint tried least goes next, so they take turns */
     }
+    if(pick >= 0) hint_begin(pick);
 }
 static void hint_obj_gone(lv_event_t *e){ int h = (int)(intptr_t)lv_event_get_user_data(e); if(h >= 0 && h < H_N && g_ha_obj[h] == lv_event_get_target_obj(e)){ g_ha_obj[h] = NULL; if(g_hp.h == h && g_hp.obj == lv_event_get_target_obj(e)){ lv_anim_delete(&g_hp, hint_exec); g_hp.h = -1; g_hp.obj = NULL; g_h_gap = lv_tick_get() + 1300; } } }
 static void hint_arm(int h, lv_obj_t *o, int kind, int a){
     if(!o || h < 0 || h >= H_N) return; hints_load(); if(hint_done(h)) return;
-    g_ha_obj[h] = o; g_ha_kind[h] = kind; g_ha_a[h] = a; g_ha_t0[h] = lv_tick_get(); lv_obj_add_event_cb(o, hint_obj_gone, LV_EVENT_DELETE, (void *)(intptr_t)h);
+    g_hplays[h] = 0; g_ha_obj[h] = o; g_ha_kind[h] = kind; g_ha_a[h] = a; g_ha_t0[h] = lv_tick_get(); lv_obj_add_event_cb(o, hint_obj_gone, LV_EVENT_DELETE, (void *)(intptr_t)h);
     if(!g_h_tm) g_h_tm = lv_timer_create(hint_poll, 200, NULL);
 }
 static void lyr_squiggle_make(void){
@@ -3383,7 +3389,7 @@ void u2_now_refresh(void){
     if(lv_tick_get() < g_hold_until) goto skiplab;   /* just scrubbed: the times stay where the finger left them until the player catches up */
     if(g_nlA && g_nlB){ char a[12], b[12]; int left = s->dur_s - D->pos_s;
         snprintf(a, sizeof a, "%d:%02d", D->pos_s / 60, D->pos_s % 60); snprintf(b, sizeof b, "-%d:%02d", left / 60, left % 60);
-        lv_label_set_text(g_nlA, a); lv_label_set_text(g_nlB, b); }
+        lv_label_set_text(g_nlA, a); lv_label_set_text(g_nlB, b); lv_obj_set_style_text_color(g_nlA, C(tow_(OVM_, .35f)), 0); lv_obj_set_style_text_color(g_nlB, C(OVM_), 0); }
     skiplab:;
     bat_sync();
     if(g_nplic && D->playing != g_nplaying){ pp_flash(D->playing); nspin_update(); int skin_now = g_nplsk || u2_sprite(D->playing ? "pause" : "play", S(122)) != NULL; if(skin_now) np_play_swap(); else { const lv_image_dsc_t *d = u2_icon(D->playing ? "pause" : "play", 50); if(d) lv_image_set_src(g_nplic, d); } g_nplaying = D->playing; if(!g_nhide){ pulse(g_nplic, 90); if(!g_nplsk){ lv_obj_t *cb = lv_obj_get_child(g_nroot, lv_obj_get_index(g_nplic) - 1); if(cb) pulse(cb, 45); } } }
@@ -3506,11 +3512,12 @@ static void bh_tick(lv_timer_t *t){
     if(slot != g_bh_slot){ if(g_bh_slot >= 0 && g_bh_slot < slot) bh_close_slot(g_bh_slot); g_bh_slot = slot; if(D->batt >= 0) g_bh[slot] = D->batt; bh_save(); }
     else if(D->batt >= 0) g_bh[slot] = D->batt;
 }
-static void set_build(void);
+static void set_build(void); static lv_obj_t *g_setsc; static int g_set_sy;
+static void set_so_pick(lv_event_t *e){ int i = (int)(intptr_t)lv_event_get_user_data(e); if(i >= 0 && i < 5) (void)cfg_set_int("screenoff_idx", i); set_build(); }
 extern int cfg_get_int(const char *key, int def); extern int cfg_set_int(const char *key, int v);
 int u2_fixhdr(void){ return cfg_get_int("flac_repair", 0); }   /* the same switch as Library > Maintenance > Repair FLAC Files: off by default */
 static void set_fixhdr(lv_event_t *e){ (void)e; (void)cfg_set_int("flac_repair", u2_fixhdr() ? 0 : 1); set_build(); }
-static void set_goto(lv_event_t *e){ g_spage = (int)(intptr_t)lv_event_get_user_data(e); g_bsel = -1; set_build(); }
+static void set_goto(lv_event_t *e){ if(g_spage == 0 && g_setsc && lv_obj_is_valid(g_setsc)) g_set_sy = (int)lv_obj_get_scroll_y(g_setsc); g_spage = (int)(intptr_t)lv_event_get_user_data(e); g_bsel = -1; set_build(); }
 static void set_disk(lv_event_t *e){ (void)e; screen_show(SCR_SETTINGS); }
 static void set_ssh(lv_event_t *e){ (void)e; debug_open(); }
 static void pw_go_tick(lv_timer_t *t){ int off = (int)(intptr_t)lv_timer_get_user_data(t); lv_timer_delete(t); sync(); if(off){ reboot(RB_POWER_OFF); (void)!system("poweroff"); } else { reboot(RB_AUTOBOOT); (void)!system("reboot"); } }
@@ -3536,7 +3543,7 @@ static void bat_swell(int i){   /* the bar the line is on grows a little and bri
     if(g_bsw == i) return;
     if(g_bsw >= 0 && g_bbar[g_bsw] && lv_obj_is_valid(g_bbar[g_bsw])){ lv_obj_t *o = g_bbar[g_bsw]; int h = g_bbh[g_bsw]; lv_obj_set_style_bg_color(o, C(0x5fd47a), 0); lv_obj_set_size(o, S(6), S(h)); lv_obj_set_pos(o, S(g_bgx + 4 + (g_bgw - 8) * g_bsw / 48.f), S(168 + 140 - 6 - h)); }
     g_bsw = i;
-    if(i >= 0 && g_bbar[i] && lv_obj_is_valid(g_bbar[i])){ lv_obj_t *o = g_bbar[i]; int h = g_bbh[i]; lv_obj_set_style_bg_color(o, C(0x9af5b0), 0); lv_obj_set_size(o, S(10), S(h + 8)); lv_obj_set_pos(o, S(g_bgx + 4 + (g_bgw - 8) * i / 48.f - 2), S(168 + 140 - 6 - h - 8)); lv_obj_move_foreground(o); if(g_bcur && lv_obj_is_valid(g_bcur)) lv_obj_move_foreground(g_bcur); }
+    if(i >= 0 && g_bbar[i] && lv_obj_is_valid(g_bbar[i])){ lv_obj_t *o = g_bbar[i]; int h = g_bbh[i]; lv_obj_set_style_bg_color(o, C(0x9af5b0), 0); lv_obj_set_size(o, S(10), S(h)); lv_obj_set_pos(o, S(g_bgx + 4 + (g_bgw - 8) * i / 48.f - 2), S(168 + 140 - 6 - h)); lv_obj_move_foreground(o); if(g_bcur && lv_obj_is_valid(g_bcur)) lv_obj_move_foreground(g_bcur); }
 }
 static void bat_fill_box(void){   /* what sits under the graph for the bar the cursor is on: the widgets stay, only their text and widths change (no rebuild while the finger moves) */
     if(!g_bhd || !lv_obj_is_valid(g_bhd) || g_bsel < 0) return;
@@ -3552,6 +3559,7 @@ static void bat_fill_box(void){   /* what sits under the graph for the bar the c
 static void bat_cursor(lv_event_t *e){   /* a finger in the graph drags a thin line; the bar it ends on counts as tapped */
     lv_event_code_t c = lv_event_get_code(e); if(g_bmode != 1) return; lv_indev_t *in = lv_indev_active(); if(!in) return; lv_point_t p; lv_indev_get_point(in, &p);
     if(c != LV_EVENT_PRESSED && c != LV_EVENT_PRESSING && c != LV_EVENT_RELEASED) return;
+    static int edge; if(c == LV_EVENT_PRESSED) edge = p.x < S(40); if(edge) return;   /* a back swipe from the left edge does not move the line */
     float cx = p.x / 0.72f; int i = (int)((cx - g_bgx - 4) / (g_bgw - 8) * 48.f); if(i < 0) i = 0; if(i > 47) i = 47;
     if(g_bcur && lv_obj_is_valid(g_bcur)){ lv_obj_remove_flag(g_bcur, LV_OBJ_FLAG_HIDDEN); lv_obj_set_x(g_bcur, S(g_bgx + 4 + (g_bgw - 8) * (cx < g_bgx + 4 ? 0.f : cx > g_bgx + g_bgw - 4 ? 48.f : (cx - g_bgx - 4) / (g_bgw - 8) * 48.f) / 48.f - 1)); }   /* the line follows the finger itself; the bar under it is the one that swells */
     if(i != g_bsel){ g_bsel = i; bat_swell(i); bat_fill_box(); }
@@ -3586,6 +3594,8 @@ int u2_autooff_secs(int stock){   /* what the player's idle power-off timer uses
     return s;
 }
 static void set_ao_pick(lv_event_t *e){ int i = (int)(intptr_t)lv_event_get_user_data(e); if(i >= 0 && i < 5) (void)cfg_set_int("ui2_autooff_s", AO_SECS[i]); set_build(); }
+int u2_inv_dark(void){ return cur_dark_cover() && cfg_get_int("ui2_invdark", 1); }
+static void set_invdark(lv_event_t *e){ (void)e; (void)cfg_set_int("ui2_invdark", !cfg_get_int("ui2_invdark", 1)); set_build(); }
 static void set_hints(lv_event_t *e){ (void)e; u2_hints_set(!u2_hints_on()); set_build(); }
 static void set_eject(lv_event_t *e){   /* like ejecting a drive on a PC: finish every write, pause, let go of the card; only then is it safe to pull */
     (void)e; sync(); if(D && D->playing && A && A->toggle) A->toggle();
@@ -3596,35 +3606,46 @@ static lv_obj_t *set_row(lv_obj_t *p, int y, const char *txt, lv_event_cb_t cb, 
     lv_obj_t *b = R_(p, 85, y, 330, 54, 12, bg, LV_OPA_COVER); T_(b, txt, 22, 650, fg, LV_OPA_COVER, 22, 0, 290, 54, LV_TEXT_ALIGN_LEFT); hit(b, cb, ud); lv_obj_set_ext_click_area(b, S(4)); return b;
 }
 static void set_switch_row(lv_obj_t *p, int y, const char *txt, int on, lv_event_cb_t cb){
-    lv_obj_t *b = R_(p, 85, y, 330, 54, 12, 0x1c1c1c, LV_OPA_COVER); T_(b, txt, 21, 650, 0xffffff, LV_OPA_COVER, 22, 0, 230, 54, LV_TEXT_ALIGN_LEFT);
-    lv_obj_t *sw = R_(b, 260, 15, 50, 24, 12, on ? 0x5fd47a : 0x3a3a3a, LV_OPA_COVER); R_(sw, on ? 28 : 2, 2, 20, 20, 10, 0xffffff, LV_OPA_COVER); hit(b, cb, NULL);
+    lv_obj_t *b = R_(p, 85, y, 330, 54, 12, 0x0e0e0e, LV_OPA_COVER); T_(b, txt, 21, 650, 0xffffff, LV_OPA_COVER, 22, 0, 215, 54, LV_TEXT_ALIGN_LEFT);
+    lv_obj_t *sw = R_(b, 246, 10, 68, 34, 17, on ? 0x5fd47a : 0x3a3a3a, LV_OPA_COVER); R_(sw, on ? 36 : 3, 3, 28, 28, 14, 0xffffff, LV_OPA_COVER); hit(b, cb, NULL); lv_obj_set_ext_click_area(b, S(5));
 }
 static void set_build(void){
-    lv_obj_t *root = g_sroot; if(!root) return; if(g_sconf_tm){ lv_timer_delete(g_sconf_tm); g_sconf_tm = NULL; } g_sconf = NULL; lv_obj_clean(root); plain(root); root_bg(root, 0x000000); stat_row(root);
+    lv_obj_t *root = g_sroot; if(!root) return; if(g_spage == 0 && g_setsc && lv_obj_is_valid(g_setsc)) g_set_sy = (int)lv_obj_get_scroll_y(g_setsc); g_setsc = NULL; if(g_sconf_tm){ lv_timer_delete(g_sconf_tm); g_sconf_tm = NULL; } g_sconf = NULL; lv_obj_clean(root); plain(root); root_bg(root, 0x000000); stat_row(root);
     if(g_spage == 1){ T_(root, tr("Battery"), 20, 650, 0x808080, LV_OPA_COVER, 50, 80, 400, 26, LV_TEXT_ALIGN_CENTER); bat_page(root); return; }
+    if(g_spage == 3){
+        T_(root, tr("Screen off"), 22, 650, 0x808080, LV_OPA_COVER, 50, 80, 400, 30, LV_TEXT_ALIGN_CENTER);
+        static const char *const N[5] = { "Off", "30 seconds", "1 minute", "2 minutes", "5 minutes" };
+        int cur = cfg_get_int("screenoff_idx", 3);
+        for(int i = 0; i < 5; i++){ int sel = cur == i; lv_obj_t *b = set_row(root, 120 + i * 62, tr(N[i]), set_so_pick, (void *)(intptr_t)i, sel ? 0x122015 : 0x0e0e0e, 0xffffff);
+            if(sel) R_(b, 290, 19, 16, 16, 8, 0x5fd47a, LV_OPA_COVER); }
+        return;
+    }
     if(g_spage == 2){
         T_(root, tr("Auto shutdown"), 22, 650, 0x808080, LV_OPA_COVER, 50, 80, 400, 30, LV_TEXT_ALIGN_CENTER);
         static const char *const N[5] = { "30 seconds", "2 minutes", "5 minutes", "10 minutes", "Never" };
         int cur = cfg_get_int("ui2_autooff_s", -1);
-        for(int i = 0; i < 5; i++){ int sel = cur >= 0 ? cur == AO_SECS[i] : i == 4; lv_obj_t *b = set_row(root, 120 + i * 62, tr(N[i]), set_ao_pick, (void *)(intptr_t)i, sel ? 0x24402a : 0x1c1c1c, 0xffffff);
+        for(int i = 0; i < 5; i++){ int sel = cur >= 0 ? cur == AO_SECS[i] : i == 4; lv_obj_t *b = set_row(root, 120 + i * 62, tr(N[i]), set_ao_pick, (void *)(intptr_t)i, sel ? 0x122015 : 0x0e0e0e, 0xffffff);
             if(sel) R_(b, 290, 19, 16, 16, 8, 0x5fd47a, LV_OPA_COVER); }
         return;
     }
-    lv_obj_t *sc = scroller(root, 70, 380, LV_DIR_VER);   /* the rows scroll: there are more of them than the screen holds */
+    lv_obj_t *sc = scroller(root, 70, 380, LV_DIR_VER); g_setsc = sc;   /* the rows scroll: there are more of them than the screen holds */
     int y = 14;
-    set_row(sc, y, "diskOS settings", set_disk, NULL, 0x1c1c1c, 0xffffff); y += 62;
-    set_row(sc, y, "SSH", set_ssh, NULL, 0x1c1c1c, 0xffffff); y += 62;
-    set_row(sc, y, tr("Battery"), set_goto, (void *)1, 0x1c1c1c, 0xffffff); y += 62;
+    set_row(sc, y, "diskOS settings", set_disk, NULL, 0x0e0e0e, 0xffffff); y += 62;
+    set_row(sc, y, "SSH", set_ssh, NULL, 0x0e0e0e, 0xffffff); y += 62;
+    set_row(sc, y, tr("Battery Usage"), set_goto, (void *)1, 0x0e0e0e, 0xffffff); y += 62;
     { int v = cfg_get_int("ui2_autooff_s", -1); char t[40]; const char *lab = "Auto shutdown";
-      lv_obj_t *b = set_row(sc, y, tr(lab), set_goto, (void *)2, 0x1c1c1c, 0xffffff); (void)t; (void)v; (void)b; y += 62; }
-    set_row(sc, y, tr("Eject SD card"), set_eject, NULL, 0x1c1c1c, 0xffffff); y += 62;
+      lv_obj_t *b = set_row(sc, y, tr(lab), set_goto, (void *)2, 0x0e0e0e, 0xffffff); (void)t; (void)v; (void)b; y += 62; }
+    set_row(sc, y, tr("Screen off"), set_goto, (void *)3, 0x0e0e0e, 0xffffff); y += 62;
+    set_row(sc, y, tr("Eject SD card"), set_eject, NULL, 0x0e0e0e, 0xffffff); y += 62;
     set_switch_row(sc, y, tr("Repair FLAC headers"), u2_fixhdr(), set_fixhdr); y += 62;   /* off by default: when on, a song file with no usable header may be rewritten on the card */
+    set_switch_row(sc, y, tr("Invert on dark covers"), cfg_get_int("ui2_invdark", 1), set_invdark); y += 62;
     set_switch_row(sc, y, tr("Hints"), u2_hints_on(), set_hints); y += 62;
-    set_row(sc, y, tr("Power off"), set_confirm, (void *)1, 0x3a1612, 0xff7a6f); y += 62;
-    set_row(sc, y, tr("Restart"), set_confirm, (void *)0, 0x3a1612, 0xff7a6f); y += 62;
+    set_row(sc, y, tr("Power off"), set_confirm, (void *)1, 0x1d0b09, 0xff7a6f); y += 62;
+    set_row(sc, y, tr("Restart"), set_confirm, (void *)0, 0x1d0b09, 0xff7a6f); y += 62;
     R_(sc, 0, y, 10, 40, 0, 0, LV_OPA_TRANSP);   /* room under the last row */
+    lv_obj_update_layout(sc); lv_obj_scroll_to_y(sc, g_set_sy, LV_ANIM_OFF);   /* a tap on a row leaves the page where it was */
 }
-void u2_set_refresh(void){ if(g_sroot){ g_spage = 0; set_build(); } }
+void u2_set_refresh(void){ if(g_sroot){ g_spage = 0; g_set_sy = 0; set_build(); } }
 void u2_set_create(lv_obj_t *root){ g_sroot = root; set_build(); lv_timer_create(bh_tick, 60000, NULL); bh_tick(NULL); }
 
 /* ---- Themes: a honeycomb of bubbles (or a list). Drag to browse; tap the middle bubble to set that theme: the whole UI changes and a "Keep these changes?"
@@ -4402,9 +4423,9 @@ static void pin_make(pin_t *p, lv_obj_t *parent, int kind, const char *letter){
     p->c = lv_obj_create(parent); lv_obj_remove_style_all(p->c); lv_obj_set_size(p->c, S(500), S(500)); lv_obj_set_pos(p->c, 0, 0); lv_obj_remove_flag(p->c, LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_SCROLLABLE);
     p->stem = R_(p->c, 0, 0, 30, 3, 0, 0xa0a0a0, LV_OPA_COVER); lv_obj_remove_flag(p->stem, LV_OBJ_FLAG_CLICKABLE);
     if(kind == 1){ p->hw = S(30); p->hh = S(8); p->head = R_(p->c, 0, 0, 30, 8, 2, K_LIGHT, LV_OPA_COVER); }
-    else { p->hw = p->hh = S(22); p->head = R_(p->c, 0, 0, 22, 22, 11, K_LIGHT, LV_OPA_COVER);
+    else { p->hw = p->hh = S(28); p->head = R_(p->c, 0, 0, 28, 28, 14, K_LIGHT, LV_OPA_COVER);
         if(kind == 0 && letter) p->lab = T_(p->head, letter, 14, 700, K_INK, LV_OPA_COVER, 0, 0, 22, 22, LV_TEXT_ALIGN_CENTER);
-        else if(kind == 2) IC_(p->head, "play", 10, 4.8f, 4.f, K_INK); }
+        else if(kind == 2) IC_(p->head, "play", 14, 5.6f, 4.2f, K_INK); }
     lv_obj_remove_flag(p->head, LV_OBJ_FLAG_CLICKABLE);
 }
 static void pin_place(pin_t *p, float a, float k){
@@ -4418,10 +4439,12 @@ static void qpins_update(void){
     if(!g_qpg || !Q.sc || !lv_obj_is_valid(Q.sc) || !g_qpn.c || !lv_obj_is_valid(g_qpn.c)) return;
     int mx = (int)lv_obj_get_scroll_bottom(Q.sc) + (int)lv_obj_get_scroll_y(Q.sc); int pi = qv_pi(), ap = A && A->ap_on && A->ap_on() && Q.n > 0;
     int show = mx > 2 && Q.n > 0; float L = g_qpg->sb.tl > 0 ? g_qpg->sb.tl : 12.f;
-    for(int k = 0; k < 2; k++){ pin_t *p = k ? &g_qpe : &g_qpn; int idx = k ? Q.n : pi; int on = show && (k ? ap : pi >= 0);
-        if(!on){ lv_obj_add_flag(p->c, LV_OBJ_FLAG_HIDDEN); continue; } lv_obj_remove_flag(p->c, LV_OBJ_FLAG_HIDDEN);
-        float fr = S((idx - 1) * QPITCH) / (float)mx; if(idx <= 1) fr = 0; if(fr > 1) fr = 1;
-        pin_place(p, -28.f + (56.f - L) * fr + L / 2, 1.f); }
+    float ang[2] = { 0, 0 }; int on2[2];
+    for(int k = 0; k < 2; k++){ int idx = k ? Q.n : pi; on2[k] = show && g_qpg->sb.hold && (k ? ap : pi >= 0);   /* the pins show only while the thumb is held */
+        float fr = S((idx - 1) * QPITCH) / (float)mx; if(idx <= 1) fr = 0; if(fr > 1) fr = 1; ang[k] = -28.f + (56.f - L) * fr + L / 2; }
+    if(on2[0] && on2[1] && fabsf(ang[0] - ang[1]) < 4.5f) on2[1] = 0;   /* the queue-end pin hides when the playing pin sits on it */
+    for(int k = 0; k < 2; k++){ pin_t *p = k ? &g_qpe : &g_qpn;
+        if(!on2[k]){ lv_obj_add_flag(p->c, LV_OBJ_FLAG_HIDDEN); continue; } lv_obj_remove_flag(p->c, LV_OBJ_FLAG_HIDDEN); pin_place(p, ang[k], 1.f); }
 }
 static void qv_build(lv_obj_t *root){
     if(Q.root) qv_destroy();
@@ -4434,6 +4457,7 @@ static void qv_build(lv_obj_t *root){
     lv_obj_t *h = lv_obj_create(root); lv_obj_remove_style_all(h); lv_obj_set_pos(h, 0, 0); lv_obj_set_size(h, 360, 360); lv_obj_remove_flag(h, LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_SCROLLABLE); Q.hdr = h;
     lv_obj_add_event_cb(root, qv_root_del, LV_EVENT_DELETE, NULL);
     pin_make(&g_qpn, root, 2, NULL); pin_make(&g_qpe, root, 1, NULL);
+    if(g_qpg){ if(g_qpg->sb.thm) lv_obj_move_foreground(g_qpg->sb.thm); if(g_qpg->sb.bub) lv_obj_move_foreground(g_qpg->sb.bub); }   /* the thumb rides over the pins */
     g_qfresh = 1; qv_sync(); g_qfresh = 0;
     if(Q.n == 0) qv_head();
     int pi = qv_pi(); lv_obj_update_layout(sc);
@@ -4648,7 +4672,7 @@ void u2_album_create(lv_obj_t *root, int ai){
         if(a->dur_s > 0){
             if(mins >= 60){ o += snprintf(m + o, sizeof m - o, " \xC2\xB7 %d hr", mins / 60); if(mins % 60) snprintf(m + o, sizeof m - o, " %d min", mins % 60); }
             else snprintf(m + o, sizeof m - o, " \xC2\xB7 %d min", mins < 1 ? 1 : mins); } }
-    float mw = lv_text_get_width(m, strlen(m), FN(14, 600), 0) / 0.72f + 28; if(mw > 330) mw = 330; if(mw < 242) mw = 242;   /* the chip is as wide as its text (never narrower than before) */
+    float mw = lv_text_get_width(m, strlen(m), FN(14, 600), 0) / 0.72f + 28; if(mw > 330) mw = 330; if(mw < 70) mw = 70;   /* the chip is as wide as its text (never narrower than before) */
     R_(sc, 250 - mw / 2, 374, mw, 24, 12, K_META, LV_OPA_COVER);
     T_(sc, m, 14, 600, K_MUTE, LV_OPA_COVER, 250 - mw / 2, 374, mw, 24, LV_TEXT_ALIGN_CENTER);
     pbtn(sc, 100, 410, 100, "shuffle", 22, 135, 423, alb_shuf);
@@ -4720,6 +4744,7 @@ static void ap_pg(lv_event_t *e){   /* the page dots and the edge fades follow t
 #define AP_HX   70     /* the "Top songs" / "Albums" headers' left edge (css) */
 static void ap_open_songs(lv_event_t *e){ (void)e; u2_hint_mark(H_CHT); if(g_art_i >= 0) u2dev_open_alist(g_art_i, 0); }
 static void ap_open_albums(lv_event_t *e){ (void)e; u2_hint_mark(H_CHB); if(g_art_i >= 0) u2dev_open_alist(g_art_i, 1); }
+static void ap_open_singles(lv_event_t *e){ (void)e; if(g_art_i >= 0) u2dev_open_alist(g_art_i, 2); }
 /* a section header: white title on the left, a chevron on the right; the whole row opens the full list */
 static void ap_header(lv_obj_t *sc, const char *title, float y, lv_event_cb_t cb){
     lv_obj_t *r = R_(sc, AP_HX - 10, y - 6, 500 - 2 * (AP_HX - 10), 32, 0, 0, LV_OPA_TRANSP); hit(r, cb, NULL);
@@ -4729,7 +4754,7 @@ static void ap_header(lv_obj_t *sc, const char *title, float y, lv_event_cb_t cb
         static const lv_point_precise_t PT[3] = { { 15, 12 }, { 22, 19 }, { 15, 26 } };
         lv_obj_add_flag(r, LV_OBJ_FLAG_OVERFLOW_VISIBLE);   /* the circle is taller than the header row */
         float rw = 500 - 2 * (AP_HX - 10);
-        lv_obj_t *c = R_(r, rw - 38 + 15 - CH_D / 2.0f, 1 + 15 - CH_D / 2.0f, CH_D, CH_D, -1, 0x000000, LV_OPA_COVER); lv_obj_remove_flag(c, LV_OBJ_FLAG_CLICKABLE); hint_arm(cb == ap_open_songs ? H_CHT : H_CHB, c, HK_SCALE, 70);
+        lv_obj_t *c = R_(r, rw - 38 + 15 - CH_D / 2.0f, 1 + 15 - CH_D / 2.0f, CH_D, CH_D, -1, 0x000000, LV_OPA_COVER); lv_obj_remove_flag(c, LV_OBJ_FLAG_CLICKABLE); if(cb != ap_open_singles) hint_arm(cb == ap_open_songs ? H_CHT : H_CHB, c, HK_SCALE, 70);
         lv_obj_t *l = lv_line_create(c); lv_obj_remove_style_all(l); lv_line_set_points(l, PT, 3); lv_obj_set_pos(l, 0, 0); lv_obj_set_size(l, S(CH_D), S(CH_D));
         lv_obj_set_style_line_width(l, 4, 0); lv_obj_set_style_line_rounded(l, true, 0); lv_obj_set_style_line_color(l, C(0xffffff), 0); lv_obj_remove_flag(l, LV_OBJ_FLAG_CLICKABLE);
     }
@@ -4743,7 +4768,7 @@ void u2_artist_create(lv_obj_t *root, int ri){
     g_bd_art = ri; page_backdrop(sc, a->g, AK_ARTIST, 20, 400, 255); g_bd_art = -1;
     { lv_obj_t *pc = R_(sc, 130, 66, 240, 240, -1, 0, LV_OPA_TRANSP); lv_obj_add_flag(pc, LV_OBJ_FLAG_OVERFLOW_VISIBLE); lv_obj_set_style_clip_corner(pc, true, 0); lv_obj_remove_flag(pc, LV_OBJ_FLAG_CLICKABLE);
       if(!artist_collage(pc, ri, AK_ALBUM, 0, 0, 240, 240, 0)) ART_K(AK_ARTIST, sc, a->g, 130, 66, 240, 240, -1); }
-    T_fit(sc, a->name, 46, 28, 700, K_LIGHT, LV_OPA_COVER, 60, 320 + AP_DY, 380, 52, LV_TEXT_ALIGN_CENTER);
+    T_fit(sc, a->name, 56, 32, 700, K_LIGHT, LV_OPA_COVER, 50, 316 + AP_DY, 400, 62, LV_TEXT_ALIGN_CENTER);
     char m[80], c1[32], c2[32]; snprintf(m, sizeof m, "%s \xC2\xB7 %s", u2cnt(c1, sizeof c1, a->n_songs, "%d song", "%d songs"), u2cnt(c2, sizeof c2, a->n_albums, "%d album", "%d albums"));
     T_(sc, m, 19, 600, K_MUTE, LV_OPA_COVER, 0, 404 + AP_DY, 500, 23, LV_TEXT_ALIGN_CENTER);
     g_art_i = ri; g_arroot = root;
@@ -4785,13 +4810,15 @@ void u2_artist_create(lv_obj_t *root, int ri){
     }
     int na = 0;
     alb_prep(a); for(int j = 0; j < D->n_albums; j++){ if(!alb_of(j)) continue; na++; }
-    if(na) ap_header(sc, tr("Albums"), ay, ap_open_albums);
+    int nal = 0; for(int j = 0; j < D->n_albums; j++) if(alb_of(j) && D->albums[j].n_songs != 1) nal++;
+    if(nal) ap_header(sc, tr("Albums"), ay, ap_open_albums);
     int ak = 0;   /* the artist's albums, then their singles (one-song releases): grids of just the cover art, AG_COLS across, with a small gap and a margin at each side */
     float tw = (500.0f - 2 * AG_SIDE - (AG_COLS - 1) * AG_GAP) / AG_COLS; float gy0 = ay, gend = ay;
     for(int pass = 0; pass < 2; pass++){
         int cnt = 0; for(int j = 0; j < D->n_albums; j++) if(alb_of(j) && ((D->albums[j].n_songs == 1) == (pass == 1))) cnt++;
         if(!cnt){ continue; }
-        if(pass == 1){ gy0 = gend + 6; T_(sc, tr("Singles"), 26, 700, K_LIGHT, LV_OPA_COVER, AP_HX, gy0, 300, 30, LV_TEXT_ALIGN_LEFT); }
+        if(pass == 1 && !nal) gend = ay - 6;
+        if(pass == 1){ gy0 = gend + 6; ap_header(sc, tr("Singles"), gy0, ap_open_singles); }
         ak = 0;
         for(int j = 0; j < D->n_albums; j++){
             const u2_album *al = &D->albums[j]; if(!alb_of(j) || ((al->n_songs == 1) != (pass == 1))) continue;
@@ -4848,7 +4875,7 @@ void u2_alist_create(lv_obj_t *root, int ri, int kind){
     } else {
         alb_prep(a);
         for(int j = 0; j < D->n_albums; j++){
-            const u2_album *al = &D->albums[j]; if(!alb_of(j)) continue;
+            const u2_album *al = &D->albums[j]; if(!alb_of(j) || ((al->n_songs == 1) != (kind == 2))) continue;
             lv_obj_t *row = R_(sc, 64, n * SL_H, 372, 64, 3, 0, LV_OPA_TRANSP);
             ART_K(AK_ALBUM, row, al->g, 12, 5, 54, 54, 8);
             R_(row, 80, 63, 292, 1, 0, 0xffffff, 20);
@@ -4859,9 +4886,9 @@ void u2_alist_create(lv_obj_t *root, int ri, int kind){
             n++;
         }
     }
-    if(n < 1) T_(sc, tr(kind == 0 ? "No songs" : "No albums"), 26, 600, K_MUTE, LV_OPA_COVER, 50, 120, 400, 40, LV_TEXT_ALIGN_CENTER);
+    if(n < 1) T_(sc, tr(kind == 0 ? "No songs" : kind == 2 ? "No singles" : "No albums"), 26, 600, K_MUTE, LV_OPA_COVER, 50, 120, 400, 40, LV_TEXT_ALIGN_CENTER);
     R_(sc, 0, n * SL_H + 110, 4, 4, 0, 0, LV_OPA_TRANSP);
-    T_(root, tr(kind == 0 ? "Top songs" : "Albums"), 28, 700, K_LIGHT, LV_OPA_COVER, 70, 74, 360, 34, LV_TEXT_ALIGN_CENTER);
+    T_(root, tr(kind == 0 ? "Top songs" : kind == 2 ? "Singles" : "Albums"), 28, 700, K_LIGHT, LV_OPA_COVER, 70, 74, 360, 34, LV_TEXT_ALIGN_CENTER);
     u2_island(root, 1);
     u2_mini(root);
 }

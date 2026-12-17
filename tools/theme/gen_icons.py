@@ -138,7 +138,12 @@ def grip(s):
 
 def from_mask(name, s):
     """An icon drawn by hand: tools/theme/icons_src/<name> is an 8-bit mask (the glyph's coverage, 578 px square = the whole 150 css disc), scaled to s."""
-    return Image.open(os.path.join(HERE, 'icons_src', name)).convert('L').resize((s, s), Image.LANCZOS)
+    im = Image.open(os.path.join(HERE, 'icons_src', name)).convert('L')
+    bb = im.point(lambda v: 255 if v > 40 else 0).getbbox()   # the glyph's own box: centre it on the disc, both ways
+    if bb:
+        dx, dy = int(round(im.size[0] / 2 - (bb[0] + bb[2]) / 2)), int(round(im.size[1] / 2 - (bb[1] + bb[3]) / 2))
+        sh = Image.new('L', im.size, 0); sh.paste(im, (dx, dy)); im = sh
+    return im.resize((s, s), Image.LANCZOS)
 
 
 def home(w, h, filled):
@@ -185,7 +190,7 @@ ICONS = [
     ('battery', 22, 22, 22, battery(22)), ('battery', 20, 20, 20, battery(20)), ('battery', 19, 19, 19, battery(19)),
     ('prev', 29, 29, 29, skip(29, False)), ('next', 29, 29, 29, skip(29, True)), ('next', 14, 14, 14, skip(14, True)),
     ('pause', 40, 40, 40, pause(40)), ('play', 40, 40, 40, play(40)), ('play', 23, 23, 23, play(23)),
-    ('pause', 14, 14, 14, pause(14)), ('play', 14, 14, 14, play(14)), ('chev', 12, 12, 12, chev(12)),
+    ('pause', 14, 14, 14, pause(14)), ('play', 14, 14, 14, play(14)), ('chev', 12, 12, 12, chev(12)), ('chev', 16, 16, 16, chev(16)),
     ('shuffle', 22, 22, 22, shuffle(22)), ('dots', 16, 16, 16, dots(16)), ('dots', 19, 19, 19, dots(19)),
     ('qnext', 22, 22, 22, listicon(22, 'play')), ('qend', 22, 22, 22, listicon(22, 'plus')),
     ('trash', 22, 22, 22, trash(22)), ('grip', 27, 27, 27, grip(27)), ('repeat', 16, 16, 16, repeat(16)),

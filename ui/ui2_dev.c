@@ -973,6 +973,7 @@ void u2dev_init(void){ DATA.now = -1; u2_set_data(&DATA); u2_set_actions(&ACT); 
 /* called on every show of a ui2 screen (screenmgr) and by the 1 s tick below */
 void u2dev_refresh(int which){
     static int cur_scr = -1, prev_scr = -1; if(which != cur_scr){ prev_scr = cur_scr; cur_scr = which; }   /* where we came from: swiping left from Now Playing opens the menu on Now Playing */
+    { int bp = batt_pct(); if(bp >= 0) DATA.batt = bp; }   /* every screen starts from the same battery reading */
     if(which != SCR_HOME) u2_menu_leave();
     if(which == SCR_U2HUB){ full_refresh(); u2_hub_refresh(); }
     else if(which == SCR_HOME){ light_refresh(); u2_menu_home(prev_scr == SCR_U2NOW || prev_scr == SCR_NOWPLAYING); u2_menu_refresh(); }

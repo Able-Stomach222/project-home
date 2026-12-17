@@ -41,7 +41,7 @@ CLI_GUESS = [os.path.join(APP, "diskos-installer-cli.exe"),
 FW_GUESS = os.path.join(os.environ.get("LOCALAPPDATA", ""), "diskos-installer", "firmware",
                         "SNOWSKY_DISC_update_20260909_v257.zip")
 NOWIN = 0x08000000
-UI_SHA256 = "4d3a7fa63f4db991c4ce548119eb8d738094648f130b60d070cf05284ca9ab10"   # the exact mq_ui this installer ships (update with every new build)
+UI_SHA256 = "c9f78e5a0df994707a46c3a6d91d65ce483f7d303cb566a798c5fafcc8bb0718"   # the exact mq_ui this installer ships (update with every new build)
 FW_KNOWN = {"2bfad000609440bcbf492468e9e5f8f3d5e0bade797323431a15b5755688bfcf": "V2.57"}   # official FiiO zips, by content hash (file name does not matter)
 FW_NAME = "SNOWSKY_DISC_update_20260909_v257.zip"
 # FiiO's own download of that exact file (the same pinned address, size and hash the stock diskOS installer uses). Anything else is refused.
