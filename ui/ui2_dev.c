@@ -395,6 +395,26 @@ static int path_id(const char *path){   /* the song id of a path (cached: asked 
 static int pend_play = -1; static uint32_t pend_pt;
 static uint32_t g_play_sent_t; static int g_play_sent_ho;   /* when the queue last asked the player for a song, and whether it was a hand-over: the gap log below ties silence to it */
 static uint32_t hold_play_until;   /* a seek or a song change makes the player blink through paused: the play icon stays on for this long */
+/* the stats file on the SSD: one line per song played (TSV, appended): epoch, event (end = played to the end, skip = left early), title, artist, album, seconds heard, song length.
+ * The next song's row follows, so "what played after what" and "what was skipped after what" read straight off the file. Created when missing; a missing card is silently ignored. */
+static void stats_poll(void){
+    static int cur = -2; static char t[160], ar[160], al[160]; static int pos, dur, started; static time_t t0;
+    int now = DATA.now; const u2_song *sg = (now >= 0 && now < DATA.n_songs + 1) ? &DATA.songs[now] : NULL;
+    int id = sg ? (int)(((size_t)(sg->title ? sg->title[0] : 0) << 8) ^ (size_t)(sg->title ? strlen(sg->title) : 0) ^ ((size_t)(sg->artist ? strlen(sg->artist) : 0) << 16)) : -1;
+    if(started && sg && id == cur){ if(DATA.pos_s > pos) pos = DATA.pos_s; return; }
+    if(started){ FILE *f = fopen("/tmp/sdcard/.diskos/ui2_stats.tsv", "a"); if(!f){ mkdir("/tmp/sdcard/.diskos", 0755); f = fopen("/tmp/sdcard/.diskos/ui2_stats.tsv", "a"); }
+        if(f){ fprintf(f, "%ld\t%s\t%s\t%s\t%s\t%d\t%d\n", (long)t0, dur > 0 && pos >= dur - 3 ? "end" : "skip", t, ar, al, pos, dur); fclose(f); } started = 0; }
+    cur = id; if(sg){ snprintf(t, sizeof t, "%s", sg->title ? sg->title : ""); snprintf(ar, sizeof ar, "%s", sg->artist ? sg->artist : ""); snprintf(al, sizeof al, "%s", sg->album ? sg->album : "");
+        for(char *p = t; *p; p++) if(*p == '\t' || *p == '\n') *p = ' ';
+        for(char *p = ar; *p; p++) if(*p == '\t' || *p == '\n') *p = ' ';
+        for(char *p = al; *p; p++) if(*p == '\t' || *p == '\n') *p = ' ';
+        pos = DATA.pos_s; dur = sg->dur_s; t0 = time(NULL); started = DATA.playing || pos > 0; }
+}
+void u2dev_batt_poll(void){   /* the battery and the charger are read every 2 s on their own, so the island follows them between screen changes */
+    static uint32_t last; static int have; if(have && lv_tick_elaps(last) < 2000) return; have = 1; last = lv_tick_get();
+    DATA.batt = batt_pct(); { long cur = 0; int rep = 0; DATA.charging = power_charging(&cur, &rep) > 0; }
+    stats_poll();
+}
 static void light_refresh(void){
     time_t t = time(NULL); struct tm tm; localtime_r(&t, &tm);
     DATA.hour = tm.tm_hour; DATA.min = tm.tm_min; DATA.batt = batt_pct(); { long cur = 0; int rep = 0; DATA.charging = power_charging(&cur, &rep) > 0; }
@@ -952,9 +972,10 @@ void u2dev_sharp_changed(void){ if(u2dev_enabled()) u2_now_set_hi(u2dev_hi()); }
 void u2dev_init(void){ DATA.now = -1; u2_set_data(&DATA); u2_set_actions(&ACT); full_refresh(); albumwall_prewarm_seed(); }
 /* called on every show of a ui2 screen (screenmgr) and by the 1 s tick below */
 void u2dev_refresh(int which){
+    static int cur_scr = -1, prev_scr = -1; if(which != cur_scr){ prev_scr = cur_scr; cur_scr = which; }   /* where we came from: swiping left from Now Playing opens the menu on Now Playing */
     if(which != SCR_HOME) u2_menu_leave();
     if(which == SCR_U2HUB){ full_refresh(); u2_hub_refresh(); }
-    else if(which == SCR_HOME){ light_refresh(); u2_menu_home(); u2_menu_refresh(); }
+    else if(which == SCR_HOME){ light_refresh(); u2_menu_home(prev_scr == SCR_U2NOW || prev_scr == SCR_NOWPLAYING); u2_menu_refresh(); }
     else if(which == SCR_U2NOW){ light_refresh(); u2_now_refresh(); sharp_cover_request(); }
     else if(which == SCR_U2GENRES){ full_refresh(); rebuild(SCR_U2GENRES); u2_genres_create(screen_get_root(SCR_U2GENRES)); }
     else if(which == SCR_U2USB){ u2_usb_refresh(); }

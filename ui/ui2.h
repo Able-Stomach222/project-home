@@ -67,7 +67,9 @@ int u2_hub_songs(void);   /* the Songs page (opened from the main menu) is showi
 int u2_hub_tab(void);
 void u2_hub_reset(void);
 void u2_chrome_sync(void);
-int u2_saver(void);   /* battery saver: 1 while the battery is low (<= 20%, until 25% or the charger) - features that cost power check this */
+int u2_saver(void);
+int u2_autooff_secs(int stock);   /* the idle power-off timer, in seconds: the Auto shutdown choice, at most 30 s in battery saver */
+int u2_hints_on(void); void u2_hints_set(int on); void u2_hint_mark(int h);   /* battery saver: 1 while the battery is low (<= 20%, until 25% or the charger) - features that cost power check this */
 void u2_dark(int dark);   /* the panel is off (1) / on (0): ui2 stops and restarts its visual timers */
 /* the queue is ui2's own overlay on the top layer (not a screen); main.c feeds it the raw touch while it is up */
 void u2_queue_open(void); void u2_queue_open_instant(void); void u2_queue_close(void); void u2_queue_close_now(void); int u2_queue_active(void); int u2_scrubbing(void); void u2_queue_refresh(void);
@@ -83,7 +85,7 @@ void u2_now_refresh(void);
 void u2_now_lyrics_tick(void);   /* the Now Playing lyrics island follows the song (4 times a second) */
 void u2_menu_refresh(void);
 const lv_font_t *u2_font_px(int px, int w);   /* the theme's font (or the stock face) at a size in panel pixels, for screens outside ui2.c */
-void u2_menu_home(void);
+void u2_menu_home(int from_now);
 void u2_menu_leave(void);
 void u2_menu_test_rev(void);
 void u2_menu_create(lv_obj_t *root);

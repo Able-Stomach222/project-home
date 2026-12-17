@@ -142,14 +142,28 @@ def from_mask(name, s):
 
 
 def home(w, h, filled):
-    c = Canvas(w, h); t = max(1.7, w * 0.085); m = t / 2 + 0.2
-    c.poly([(w / 2, m), (w - m, h * 0.5), (w - m - 1.2, h * 0.5), (w - m - 1.2, h - m), (m + 1.2, h - m), (m + 1.2, h * 0.5), (m, h * 0.5)]) if filled else None
-    if not filled:
-        c.line([(m, h * 0.52), (w / 2, m + 0.4), (w - m, h * 0.52)], t)
-        c.line([(w * 0.2, h * 0.42), (w * 0.2, h - m), (w * 0.8, h - m), (w * 0.8, h * 0.42)], t)
-        c.line([(w * 0.42, h - m), (w * 0.42, h * 0.64), (w * 0.58, h * 0.64), (w * 0.58, h - m)], t)
+    """The house of icons_src/home.svg (its four stroked paths, in that file's 294 x 243 box): two roof lines, the walls, and the doorway cut into the floor.
+    Outline = the strokes; filled = the same silhouette solid, doorway left open."""
+    X0, Y0, VW, VH = 92.76 + 8.7, 68.12 + 8.7, 294.47 - 17.4, 242.62 - 17.4   # the geometry's own bounds (the stroke's half width trimmed off)
+    def pt(x, y): return ((x - 92.76265 - 8.75 + 8.75 * 0) / (294.47 - 17.5) * (w - 2.2) + 1.1 + 0.0, (y - 68.12194 - 8.75) / (242.62 - 17.5) * (h - 2.2) + 1.1)
+    # the paths of the SVG, in its own coordinates (the group's translate(-92.76, -68.12) is applied by pt)
+    P = lambda x, y: pt(x + 92.76265, y + 68.12194)
+    roofR = [P(378.48736 - 92.76265, 193.63246 - 68.12194)]  # placeholder, replaced below
+    segs = [
+        [(378.48736, 193.63246), (240.45163, 76.87194)],
+        [(339.76833, 164.9169), (339.76833, 301.99435), (273.34, 301.99435), (273.34, 215.92292), (238.34, 215.92292)],
+        [(239.54837, 77.1981), (101.51265, 193.95862)],
+        [(241.33408, 215.92291), (206.33408, 215.92291), (206.33408, 301.99435), (139.90551, 301.99435), (139.90551, 164.91690)],
+    ]
+    def q(x, y): return ((x - 101.51) / (378.49 - 101.51) * (w - 2.6) + 1.3, (y - 76.87) / (301.99 - 76.87) * (h - 2.6) + 1.3)
+    t = max(1.7, w * 0.078); c = Canvas(w, h)
+    if filled:
+        body = [q(101.51, 193.96), q(240.0, 77.0), q(378.49, 193.63), q(339.77, 193.63), q(339.77, 301.99), q(273.34, 301.99), q(273.34, 215.92),
+                q(206.33, 215.92), q(206.33, 301.99), q(139.91, 301.99), q(139.91, 193.63)]
+        c.poly(body)
+        for sg in segs: c.line([q(*p) for p in sg], t)
     else:
-        c.rect(w * 0.42, h * 0.62, w * 0.58, h - m, 0, 0)
+        for sg in segs: c.line([q(*p) for p in sg], t)
     return c.done()
 
 

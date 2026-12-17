@@ -11,6 +11,7 @@
 static const int IDLE_SECS[POWER_IDLE_N] = { 0, 300, 600, 1800, 3600, 5400, 7200 };
 static const char *const IDLE_LABEL[POWER_IDLE_N] = { "Off", "5 min", "10 min", "30 min", "60 min", "90 min", "120 min" };
 
+extern int u2_autooff_secs(int stock);
 int power_idle_secs(int idx){ return (idx >= 0 && idx < POWER_IDLE_N) ? IDLE_SECS[idx] : -1; }
 int power_idle_idx_from_secs(int secs){
     for(int i = 0; i < POWER_IDLE_N; i++) if(IDLE_SECS[i] == secs) return i;
@@ -335,7 +336,7 @@ void power_tick(uint32_t last_input_ms, int playing){
          * failed or uncertain states: hold while AirPlay's receiving view is up, Bluetooth receiving is selected, or
          * the player reports either receiver mode, or USB is observed, selected or reported. */
         if(power_shutdown_phase() == PW_OFF && g_take_ok)   /* never before the player's own idle power-off is confirmed off */
-            power_idle_tick(now, (uint32_t)power_idle_secs(cfg_get_int("idle_off_idx", 0)), power_idle_playing(playing), last_input_ms, idle_request);
+            power_idle_tick(now, (uint32_t)u2_autooff_secs(power_idle_secs(cfg_get_int("idle_off_idx", 0))), power_idle_playing(playing), last_input_ms, idle_request);
     }
     if(have_last && now - last < 5000u) return;
     last = now; have_last = 1;

@@ -15,7 +15,9 @@ typedef struct { uint32_t bg, row, surf, line, text, mute, a1, a2; } u2_roles;
 const u2_roles *u2r(void);          /* the live palette (eased between themes and covers) */
 int cur_dark_cover(void);           /* the cover under the UI is dark */
 #define OVC_ (cur_dark_cover() ? 0xffffff : K_BG)   /* the cover-aware overlay colour ... */
-#define OVA_ (cur_dark_cover() ? 43 : 235)          /* ... and its opacity */
+#define OVT_ (cur_dark_cover() ? K_INK : K_LIGHT)   /* text and icons on that overlay: ink on the light glass of a dark cover */
+#define OVM_ (cur_dark_cover() ? 0x3a3b44 : K_MUTE)
+#define OVA_ (cur_dark_cover() ? 135 : 235)          /* ... and its opacity */
 extern const u2_theme_t *g_tov;     /* the active theme (NULL = the stock look) */
 extern int g_nobind;                /* while set, new widgets are not bound to a role colour */
 void u2_bind(lv_obj_t *o, int kind, int r1, int r2);   /* kind 1 = image recolour, see bind_apply in ui2.c */
