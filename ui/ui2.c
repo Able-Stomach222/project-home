@@ -3488,14 +3488,15 @@ void u2_usb_create(lv_obj_t *root){ g_uroot = root; usb_build(); }
 typedef struct { char n[16]; uint32_t t; } bp_t;
 static int g_bh[48], g_bh_day = -1, g_bh_slot = -1; static bp_t g_bp[48][BH_NP]; static bp_t g_bacc[24]; static int g_bnacc;
 static lv_obj_t *g_sroot; static int g_spage, g_bmode, g_bsel = -1;
+extern void u2_mirror_save(const char *path); extern void u2_mirror_restore(const char *path);
 static void bh_save(void){
     char tmp[64]; snprintf(tmp, sizeof tmp, "%s.tmp", BH_FILE); FILE *f = fopen(tmp, "w"); if(!f) return;
     fprintf(f, "%d\n", g_bh_day); for(int i = 0; i < 48; i++){ fprintf(f, "S %d %d\n", i, g_bh[i]); for(int k = 0; k < BH_NP; k++) if(g_bp[i][k].t) fprintf(f, "P %d %s %u\n", i, g_bp[i][k].n, g_bp[i][k].t); }
-    fclose(f); rename(tmp, BH_FILE);
+    fclose(f); rename(tmp, BH_FILE); u2_mirror_save(BH_FILE);
 }
 static void bh_reset(int day){ g_bh_day = day; for(int i = 0; i < 48; i++) g_bh[i] = -1; memset(g_bp, 0, sizeof g_bp); g_bnacc = 0; memset(g_bacc, 0, sizeof g_bacc); }
 static void bh_load(int day){
-    bh_reset(day); FILE *f = fopen(BH_FILE, "r"); if(!f) return; char ln[96]; int d = -1; if(fgets(ln, sizeof ln, f)) d = atoi(ln);
+    bh_reset(day); u2_mirror_restore(BH_FILE); FILE *f = fopen(BH_FILE, "r"); if(!f) return; char ln[96]; int d = -1; if(fgets(ln, sizeof ln, f)) d = atoi(ln);
     if(d != day){ fclose(f); return; }
     while(fgets(ln, sizeof ln, f)){ int i, v; char nm[40]; unsigned t;
         if(sscanf(ln, "S %d %d", &i, &v) == 2 && i >= 0 && i < 48) g_bh[i] = v;

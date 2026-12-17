@@ -331,13 +331,22 @@ static q_t BR; static int BR_HAVE;   /* the queue brain (ui2_q.c) and whether a 
 static int uq_idx(int id){ for(int i = 0; i < DATA.n_songs; i++) if(sng_id[i] == id) return i; return -1; }
 
 /* ---- scores: what the person's own choices say about songs and albums (the rules live in ui2_score.c; the brain reports the events) ------------------------------ */
+/* a copy of the Disc's own small data files (the score file the algorithm learns from, the battery log) on the card, next to the stats file: they survive a reflash, and are put back when the Disc has none */
+#define MIRROR_DIR "/tmp/sdcard/.diskos"
+static int mir_copy(const char *from, const char *to){
+    FILE *a = fopen(from, "rb"); if(!a) return 0; char tmp[200]; snprintf(tmp, sizeof tmp, "%s.tmp", to); FILE *b = fopen(tmp, "wb"); if(!b){ fclose(a); return 0; }
+    char buf[2048]; size_t n; int ok = 1; while((n = fread(buf, 1, sizeof buf, a)) > 0) if(fwrite(buf, 1, n, b) != n){ ok = 0; break; }
+    fclose(a); if(fflush(b) != 0) ok = 0; fclose(b); if(ok) rename(tmp, to); else remove(tmp); return ok;
+}
+void u2_mirror_save(const char *path){ const char *nm = strrchr(path, '/'); nm = nm ? nm + 1 : path; char to[200]; if(access("/tmp/sdcard", W_OK) != 0) return; mkdir(MIRROR_DIR, 0755); snprintf(to, sizeof to, MIRROR_DIR "/%s", nm); (void)mir_copy(path, to); }
+void u2_mirror_restore(const char *path){ if(access(path, F_OK) == 0) return; const char *nm = strrchr(path, '/'); nm = nm ? nm + 1 : path; char from[200]; snprintf(from, sizeof from, MIRROR_DIR "/%s", nm); if(access(from, R_OK) == 0){ (void)mir_copy(from, path); fprintf(stderr, "ui2: %s restored from the card\n", nm); } }
 #define SCFILE "/usr/data/ui2_scores.txt"
 static sc_t SC; static int SC_LOADED, SC_TRIES; static uint32_t SC_NEXT, SC_DIRTY_T; static unsigned SC_SAVED_GEN, SC_SEEN_GEN, SC_APPLIED_GEN = ~0u;
 static uint32_t alb_key(int ai){ return ai >= 0 && ai < DATA.n_albums && DATA.albums[ai].name ? sc_hash(DATA.albums[ai].name) : 0; }
 static void br_score(void *u, int e, int id){ (void)u; if(id > 0) sc_add(&SC, SC_SONG, (uint32_t)id, e == SE_PLAY); }
 static void sc_album_play(int ai){ uint32_t k = alb_key(ai); if(k) sc_add(&SC, SC_ALBUM, k, 1); }
 static int sc_load(void){   /* 1 = done (or nothing to load), 0 = the library was busy: try again */
-    FILE *f = fopen(SCFILE, "r"); if(!f) return 1;
+    u2_mirror_restore(SCFILE); FILE *f = fopen(SCFILE, "r"); if(!f) return 1;
     sc_t *t = malloc(sizeof *t); if(!t){ fclose(f); return 1; } sc_init(t);
     char ln[420]; int busy = 0;
     while(fgets(ln, sizeof ln, f)){
@@ -356,7 +365,7 @@ static void sc_save(void){
     for(int i = 0; i < SC.n[SC_SONG]; i++){ char sp[300]; const sc_rec *r = &SC.r[SC_SONG][i]; if(mdb_song_path((int)r->k, sp, sizeof sp) == 1 && sp[0] && !strchr(sp, '\n')) fprintf(f, "S\t%u\t%u\t%s\n", r->up, r->dn, sp); }
     for(int i = 0; i < SC.n[SC_ALBUM]; i++){ const sc_rec *r = &SC.r[SC_ALBUM][i]; fprintf(f, "A\t%u\t%u\t%08x\n", r->up, r->dn, (unsigned)r->k); }
     if(fflush(f) != 0) ok = 0; fclose(f);
-    if(ok) rename(SCFILE ".tmp", SCFILE); else remove(SCFILE ".tmp");
+    if(ok){ rename(SCFILE ".tmp", SCFILE); u2_mirror_save(SCFILE); } else remove(SCFILE ".tmp");
 }
 static void sc_apply(void){   /* the songs' plays (deliberate taps) and score, for the artist page, the dial and Auto Play */
     for(int k = 0; k < DATA.n_songs && k < HUB_SNG; k++){ int up = 0, dn = 0; sc_counts(&SC, SC_SONG, (uint32_t)sng_id[k], &up, &dn); SNG[k].plays = up; SNG[k].score = sc_score(&SC, SC_SONG, (uint32_t)sng_id[k]); }
