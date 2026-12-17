@@ -68,6 +68,7 @@ int u2_hub_tab(void);
 void u2_hub_reset(void);
 void u2_chrome_sync(void);
 int u2_saver(void);
+void u2_toast_err_pub(int code, const char *msg);   /* a failure toast that ends with its code, E<nn> (codes: ui2.c, enum near u2_toast_err) */
 int u2_autooff_secs(int stock);   /* the idle power-off timer, in seconds: the Auto shutdown choice, at most 30 s in battery saver */
 int u2_hints_on(void); void u2_hints_set(int on); void u2_hint_mark(int h);   /* battery saver: 1 while the battery is low (<= 20%, until 25% or the charger) - features that cost power check this */
 void u2_dark(int dark);   /* the panel is off (1) / on (0): ui2 stops and restarts its visual timers */

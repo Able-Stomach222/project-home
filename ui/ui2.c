@@ -468,9 +468,12 @@ static void toast_show(const char *msg, int big){   /* big: a few lines that sta
     lv_anim_set_completed_cb(&a, toast_fade_done); lv_anim_start(&a);
 }
 static void u2_toast(const char *msg){ toast_show(msg, 0); }
+/* error codes: a toast that reports a failure ends with a short code, so a tester's screenshot says exactly what failed */
+enum { ERR_NO_GENRE = 11, ERR_EJECT = 21, ERR_EJECT_BUSY = 22, ERR_PAUSE = 23, ERR_SD_MISSING = 24, ERR_QUEUE_FULL = 31, ERR_NO_ARTIST = 41, ERR_NO_ALBUM = 42, ERR_FLAC = 51, ERR_LYRICS = 61, ERR_NET = 71 };
+static void u2_toast_err(int code, const char *msg){ char b[120]; snprintf(b, sizeof b, "%s  E%02d", msg ? msg : "Error", code); toast_show(b, 0); }
 /* swipe rows (the prototype's behaviour): the whole row slides with the finger over two action blocks. Right = Play next (green), left = Add to
  * queue (amber; in the queue itself: remove, red). The blocks are muted until the row is past the activation point, then vivid. */
-enum { H_MINI, H_NPISL, H_UP, H_LOCK, H_DIAL, H_SONGQ, H_CHA, H_CHB, H_CHT, H_N };   /* the first-run hints, one flag each (see HINTS below) */
+enum { H_MINI, H_NPISL, H_UP, H_LOCK, H_DIAL, H_SONGQ, H_CHA, H_CHB, H_CHT, H_SONGA, H_N };   /* H_SONGQ = swiped right (play next), H_SONGA = swiped left (add to queue) */   /* the first-run hints, one flag each (see HINTS below) */
 enum { HK_ROW, HK_Y, HK_SCALE, HK_SCROLLX, HK_LOCK, HK_ISL };
 void u2_hint_mark(int h); static void hint_arm(int h, lv_obj_t *o, int kind, int a);
 enum { SW_SONG, SW_ALBUM, SW_UQ, SW_MINI, SW_UA };   /* SW_MINI: the Now Playing pill - a far slide left offers to clear the queue */
@@ -503,7 +506,7 @@ static void qclear_ask(void){
 }
 static void sw_commit(int kind, int idx, int right){
     if(!A) return;
-    if(kind == SW_SONG || kind == SW_ALBUM) u2_hint_mark(H_SONGQ);
+    if(kind == SW_SONG || kind == SW_ALBUM) u2_hint_mark(right ? H_SONGQ : H_SONGA);
     if(kind == SW_MINI) u2_hint_mark(H_MINI);
     if(kind == SW_SONG){
         if(right){ if(A->qnext){ A->qnext(idx); u2_toast(tr("Playing next")); } }
@@ -1093,18 +1096,19 @@ static void bat_build_curve(lv_obj_t *box, int pct, int chg, float ang){
     lv_obj_t *fl = R_(box, wx, py - 20, wr - wx, 40, 0, 0, LV_OPA_TRANSP);
     btx_put(fl, s, chg, ang, px, py, wx, py - 20, K_INK, 0);                                           /* the same number in ink, shown only where the fill is */
 }
+static void bat_gone(lv_event_t *e){ for(int i = 0; i < 8; i++) if(g_bats[i] == lv_event_get_target_obj(e)) g_bats[i] = NULL; }   /* a deleted battery leaves its slot at once (a stale pointer can land on a new widget, which then grew a battery) */
 static lv_obj_t *bat_make(lv_obj_t *p, float x, float y){
     lv_obj_t *b = R_(p, x, y, 50, 24, 0, 0, LV_OPA_TRANSP); int i = 0;
     for(; i < 8; i++) if(!g_bats[i] || !lv_obj_is_valid(g_bats[i])) break;
-    if(i == 8) i = 0;
-    g_bats[i] = b; g_bat_cv[i] = 0; g_bat_pct[i] = D ? D->batt : 0; g_bat_chg[i] = D ? D->charging : 0; bat_build(b, g_bat_pct[i], g_bat_chg[i]); return b;
+    if(i == 8) i = 7;
+    g_bats[i] = b; lv_obj_add_event_cb(b, bat_gone, LV_EVENT_DELETE, NULL); g_bat_cv[i] = 0; g_bat_pct[i] = D ? D->batt : 0; g_bat_chg[i] = D ? D->charging : 0; bat_build(b, g_bat_pct[i], g_bat_chg[i]); return b;
 }
 static lv_obj_t *bat_make_curve(lv_obj_t *p, float ang, float at){   /* tilted `ang`, its centre sitting where the band is at `at` degrees */
     const float Rb = 212, D2R = 3.14159265f / 180.f;
     lv_obj_t *b = R_(p, Rb * (sinf(at * D2R) - sinf(ang * D2R)), Rb * (cosf(ang * D2R) - cosf(at * D2R)), 500, 500, 0, 0, LV_OPA_TRANSP); lv_obj_remove_flag(b, LV_OBJ_FLAG_CLICKABLE); int i = 0;
     for(; i < 8; i++) if(!g_bats[i] || !lv_obj_is_valid(g_bats[i])) break;
     if(i == 8) i = 0;
-    g_bats[i] = b; g_bat_cv[i] = ang; g_bat_pct[i] = D ? D->batt : 0; g_bat_chg[i] = D ? D->charging : 0; bat_build_curve(b, g_bat_pct[i], g_bat_chg[i], ang); return b;
+    g_bats[i] = b; lv_obj_add_event_cb(b, bat_gone, LV_EVENT_DELETE, NULL); g_bat_cv[i] = ang; g_bat_pct[i] = D ? D->batt : 0; g_bat_chg[i] = D ? D->charging : 0; bat_build_curve(b, g_bat_pct[i], g_bat_chg[i], ang); return b;
 }
 static void bat_sync(void){
     if(!D) return;
@@ -2059,9 +2063,9 @@ static void sheet_genre(lv_event_t *e){
     (void)e; int si = g_ssong; veil_out(&g_sveil);
     if(!qv_ok(si) || !A || !A->open_genre) return;
     int ai = D->songs[si].ai; const char *gn = ai >= 0 && ai < D->n_albums ? D->albums[ai].genre : NULL;
-    if(!gn || !gn[0]){ u2_toast(tr("No genre")); return; }
+    if(!gn || !gn[0]){ u2_toast_err(ERR_NO_GENRE, tr("No genre")); return; }
     for(int i = 0; i < D->n_genres; i++) if(D->genres[i] && !strcmp(D->genres[i], gn)){ A->open_genre(i); return; }
-    u2_toast(tr("No genre"));
+    u2_toast_err(ERR_NO_GENRE, tr("No genre"));
 }
 static void sheet_qnext(lv_event_t *e){ (void)e; int si = g_ssong; veil_out(&g_sveil); if(A && A->qnext && si >= 0){ A->qnext(si); u2_toast(D && D->now < 0 ? tr("Playing") : tr("Playing next")); } }
 static void sheet_qadd(lv_event_t *e){ (void)e; int si = g_ssong; veil_out(&g_sveil); if(A && A->qadd && si >= 0){ A->qadd(si); u2_toast(D && D->now < 0 ? tr("Playing") : tr("Added to queue")); } }
@@ -2628,7 +2632,7 @@ static uint32_t g_gest_t;   /* when a Now Playing gesture last saw its finger */
 static int g_ngy0 = 200, g_ngx0 = 200, g_nhide; static lv_obj_t *g_nbig; static int lyr_on(void);
 static lv_obj_t *g_nseek;
 static uint32_t g_nacc;   /* the ring's accent colour (the cover arrives after the screen is built: re-checked about twice a second) */
-static lv_obj_t *g_narc; static int g_seeking, g_seek_pct, g_sdown, g_shdown; static int g_hold, g_hsup; static float g_hang, g_hpos;
+static uint32_t g_seek_rel; static lv_obj_t *g_narc; static int g_seeking, g_seek_pct, g_sdown, g_shdown; static int g_hold, g_hsup; static float g_hang, g_hpos;
 static lv_obj_t *g_nlA, *g_nlB, *g_nclk, *g_nplic, *g_npvic, *g_nnxic; static int g_nsong = -2, g_nplaying = -1, g_nmin = -1, g_nser = -1;
 static int g_nplsk;   /* the play button is a theme's joined picture (not the circle + glyph pair): pause / play swaps the whole button */
 static int ring_pct(lv_point_t p){
@@ -2800,7 +2804,8 @@ static void now_arc_cb(lv_event_t *e){
         mouse_release(M_NOWSEEK, g_nseek);
         if(g_spend){ g_spend = 0; if(c == LV_EVENT_RELEASED && !g_nhide && A && A->seek_pct && lv_tick_elaps(g_spt) < 350){ g_sprev = g_pv / 10.f; seek_apply(ring_pct((lv_point_t){ g_spx, g_spy })); g_pv = g_scrubv; g_pvv = 0; if(g_narc) lv_arc_set_value(g_narc, (int)lrintf(g_pv)); A->seek_pct(g_seek_pct); g_hold_until = lv_tick_get() + 1500; } g_sdown = 0; }   /* a still tap on the ring seeks there, but not in art mode: the ring is hidden, so it is not a button (a drag or a hold still scrubs, with the time pill) */
         else { if(c == LV_EVENT_RELEASED && A && A->seek_pct){ A->seek_pct(g_seek_pct); g_hold_until = lv_tick_get() + 1500; } g_sdown = 0; knob_grow(0); }
-    } else if(c == LV_EVENT_CLICKED && !g_seeking && !g_hsup && g_nroot && !g_ngdone && (p.x - g_ngx0) * (p.x - g_ngx0) + (p.y - g_ngy0) * (p.y - g_ngy0) <= 12 * 12){   /* a finger that already swiped (skip / back) or moved is not a tap on the art */
+        g_seek_rel = lv_tick_get(); g_seeking = 0;   /* the scrub is over: the island can be pulled up again at once (the tap that follows is told apart by the time stamp) */
+    } else if(c == LV_EVENT_CLICKED && !g_seeking && lv_tick_elaps(g_seek_rel) > 120 && !g_hsup && g_nroot && !g_ngdone && (p.x - g_ngx0) * (p.x - g_ngx0) + (p.y - g_ngy0) * (p.y - g_ngy0) <= 12 * 12){   /* a finger that already swiped (skip / back) or moved is not a tap on the art */
         fprintf(stderr, "u2np art-click hide->%d dx=%d dy=%d\n", !g_nhide, p.x - g_ngx0, p.y - g_ngy0); fflush(stderr);   /* a tap on the artwork: hide the controls to see the cover, tap again to bring them back */
         g_nhide = !g_nhide;
         for(uint32_t i = 0; i < lv_obj_get_child_count(g_nroot); i++){
@@ -2949,6 +2954,7 @@ static lv_obj_t *g_ha_obj[H_N]; static int g_ha_kind[H_N], g_ha_a[H_N], g_hplays
 static void hint_stop(void);
 int u2_hints_on(void){ hints_load(); return g_hon; }
 static int hint_done(int h){ hints_load(); return !g_hon || ((g_hmask >> h) & 1u); }
+static int hint_done_x(int h){ return h == H_SONGQ ? (hint_done(H_SONGQ) && hint_done(H_SONGA)) : hint_done(h); }   /* the song swipe hint has two halves: right (play next) and left (add to queue) */
 void u2_hints_set(int on){ hints_load(); g_hon = on ? 1 : 0; g_hmask = on ? 0u : ((1u << H_N) - 1u); for(int i = 0; i < H_N; i++) g_hplays[i] = 0; hints_save(); hint_stop(); }
 void u2_hint_mark(int h){ hints_load(); if(h < 0 || h >= H_N || ((g_hmask >> h) & 1u)) return; g_hmask |= 1u << h; if(g_hmask == (1u << H_N) - 1u) g_hon = 0;   /* every hint shown and used: the switch turns itself off */
     hints_save(); if(g_hp.h == h) hint_stop(); }
@@ -3004,6 +3010,7 @@ static lv_obj_t *hint_songrow(void){   /* the row nearest the middle of the Song
 static void hint_begin(int h){
     lv_obj_t *o = g_ha_obj[h]; int kind = g_ha_kind[h];
     g_hp.h = h; g_hp.kind = kind; g_hp.a = g_ha_a[h]; g_hp.b = 0; g_hp.obj = o; g_hp.under = 0; int dur = 1000;
+    if(h == H_SONGQ){ int rok = !hint_done(H_SONGQ), lok = !hint_done(H_SONGA); int left = rok && lok ? (g_hplays[h] & 1) : lok; g_hp.a = left ? -abs(g_ha_a[h]) : abs(g_ha_a[h]); }   /* the four tries alternate: right, left, right, left */
     if(kind == HK_ROW){
         lv_obj_t *row = h == H_SONGQ ? hint_songrow() : o; if(!row || g_sw.on || g_sw.row){ g_hp.h = -1; g_hp.obj = NULL; return; }
         g_sw.row = row; g_sw.kind = h == H_MINI ? SW_MINI : SW_SONG; sw_open(row, g_sw.kind); g_hp.obj = row; g_hp.under = 1;
@@ -3020,7 +3027,7 @@ static void hint_poll(lv_timer_t *t){
     for(int h = 0; h < H_N; h++){
         lv_obj_t *o = g_ha_obj[h]; if(!o) continue;
         if(!lv_obj_is_valid(o)){ g_ha_obj[h] = NULL; continue; }
-        if(hint_done(h) || g_hplays[h] >= 3 || lv_tick_elaps(g_ha_t0[h]) < 1100 || !lv_obj_is_visible(o)) continue;
+        if(hint_done_x(h) || g_hplays[h] >= (h == H_SONGQ ? 4 : 3) || lv_tick_elaps(g_ha_t0[h]) < 1100 || !lv_obj_is_visible(o)) continue;
         if(h == H_SONGQ && (lv_tick_elaps(g_ssc_move) < 900 || lv_anim_get(&g_thr, thr_exec) || g_rg.on)) continue;   /* only while the list is still */
         if(h == H_DIAL && (lv_obj_get_scroll_x(o) != 0 || lv_obj_get_scroll_right(o) <= 0)) continue;
         if((h == H_NPISL || h == H_UP) && (g_npull || g_lyr_drag || g_seeking || lv_obj_get_style_opa_layered(o, 0) < 200 || (h == H_NPISL && LYR_ON))) continue;
@@ -3030,7 +3037,7 @@ static void hint_poll(lv_timer_t *t){
 }
 static void hint_obj_gone(lv_event_t *e){ int h = (int)(intptr_t)lv_event_get_user_data(e); if(h >= 0 && h < H_N && g_ha_obj[h] == lv_event_get_target_obj(e)){ g_ha_obj[h] = NULL; if(g_hp.h == h && g_hp.obj == lv_event_get_target_obj(e)){ lv_anim_delete(&g_hp, hint_exec); g_hp.h = -1; g_hp.obj = NULL; g_h_gap = lv_tick_get() + 1300; } } }
 static void hint_arm(int h, lv_obj_t *o, int kind, int a){
-    if(!o || h < 0 || h >= H_N) return; hints_load(); if(hint_done(h)) return;
+    if(!o || h < 0 || h >= H_N) return; hints_load(); if(hint_done_x(h)) return;
     g_hplays[h] = 0; g_ha_obj[h] = o; g_ha_kind[h] = kind; g_ha_a[h] = a; g_ha_t0[h] = lv_tick_get(); lv_obj_add_event_cb(o, hint_obj_gone, LV_EVENT_DELETE, (void *)(intptr_t)h);
     if(!g_h_tm) g_h_tm = lv_timer_create(hint_poll, 200, NULL);
 }
@@ -3357,6 +3364,7 @@ static void now_build(void){
 }
 void u2_now_unstick(void){   /* a half-pulled queue sheet / gesture whose release never came: let go of it (the 1 s tick calls this, paused or not) */
     if(!g_nroot) return;
+    if((g_seeking || g_spend || g_hold) && !g_sdown && !g_shdown && !g_npull && lv_tick_get() - g_gest_t >= 700){ g_seeking = 0; g_spend = 0; g_hold = 0; }   /* a tap on the ring leaves 'scrubbing' set after its release: the queue could not be pulled up again until the screen was rebuilt */
     if((g_sdown || g_shdown || g_npull) && lv_tick_get() - g_gest_t >= 700){
         g_sdown = g_shdown = 0; g_seeking = 0; g_spend = 0; g_hold = 0;
         if(g_npull && !(g_nbox && lv_anim_get(g_nbox, pull_exec))) pull_cleanup();
@@ -3601,7 +3609,7 @@ static void set_hints(lv_event_t *e){ (void)e; u2_hints_set(!u2_hints_on()); set
 static void set_eject(lv_event_t *e){   /* like ejecting a drive on a PC: finish every write, pause, let go of the card; only then is it safe to pull */
     (void)e; sync(); if(D && D->playing && A && A->toggle) A->toggle();
     int ok = umount2("/tmp/sdcard", 0) == 0; if(!ok && errno == EBUSY) ok = umount2("/tmp/sdcard", MNT_DETACH) == 0;
-    u2_toast(tr(ok ? "Card ejected, safe to remove" : "Could not eject the card"));
+    if(ok) u2_toast(tr("Card ejected, safe to remove")); else u2_toast_err(errno == EBUSY ? ERR_EJECT_BUSY : ERR_EJECT, tr("Could not eject the card"));
 }
 static lv_obj_t *set_row(lv_obj_t *p, int y, const char *txt, lv_event_cb_t cb, void *ud, uint32_t bg, uint32_t fg){
     lv_obj_t *b = R_(p, 85, y, 330, 54, 12, bg, LV_OPA_COVER); T_(b, txt, 22, 650, fg, LV_OPA_COVER, 22, 0, 290, 54, LV_TEXT_ALIGN_LEFT); hit(b, cb, ud); lv_obj_set_ext_click_area(b, S(4)); return b;
@@ -4181,7 +4189,7 @@ static struct { int on, k; lv_obj_t *r; float grab, y0; int fy; } UD;   /* a sug
 static int ua_k_of(int si){ int n = A && A->ua_n ? A->ua_n() : 0; for(int k = 0; k < n; k++) if(A->ua_get && A->ua_get(k) == si) return k; return -1; }   /* suggestions are tracked by song, not by row: a stale row finds nothing */
 static void ua_swipe(int si, int right){
     if(!A || !A->ua_act) return; int k = ua_k_of(si); if(k < 0) return;
-    if(right){ if(A->uq_n && A->uq_n() >= 128){ u2_toast(tr("Queue is full")); return; } if(A->ua_act(k, 1, 0)) u2_toast(tr("Playing next")); }
+    if(right){ if(A->uq_n && A->uq_n() >= 128){ u2_toast_err(ERR_QUEUE_FULL, tr("Queue is full")); return; } if(A->ua_act(k, 1, 0)) u2_toast(tr("Playing next")); }
     else if(A->ua_act(k, 0, 0)) u2_toast(tr("Removed"));
     Q.dirty = 1;
 }
@@ -4208,7 +4216,7 @@ static void uagrip_ev(lv_event_t *e){
         int gp = Q.gap; Q.gap = 0; qv_slots();
         if(c == LV_EVENT_RELEASED && gp && A && A->ua_act){
             int pi = qv_pi(), lo = pi >= 0 ? pi + 1 : 0;
-            if(A->uq_n && A->uq_n() >= 128) u2_toast(tr("Queue is full"));
+            if(A->uq_n && A->uq_n() >= 128) u2_toast_err(ERR_QUEUE_FULL, tr("Queue is full"));
             else if(ua_k_of(UD.k) >= 0 && A->ua_act(ua_k_of(UD.k), 1, gp - 1 - lo)) u2_toast(tr("Added to queue"));
             Q.dirty = 1;
         } else Q.fsig ^= 0x5a5a5a;   /* put back: the footer is rebuilt with it in place */
@@ -4398,7 +4406,7 @@ static void qgrip_ev(lv_event_t *e){
 static void qv_swipe(int uid, int right){
     int i = qv_idx(uid); if(i < 0 || !A) return;
     if(right){
-        if(!A->ql_copy_next || Q.n >= QMAX - 1 || (A->uq_n && A->uq_n() >= 128)){ u2_toast(tr("Queue is full")); return; }
+        if(!A->ql_copy_next || Q.n >= QMAX - 1 || (A->uq_n && A->uq_n() >= 128)){ u2_toast_err(ERR_QUEUE_FULL, tr("Queue is full")); return; }
         A->ql_copy_next(i);
         if(qv_pi() < 0){ Q.dirty = 1; return; }   /* nothing was playing: the song just started; the view follows the lists */
         int pi = qv_pi(), at = pi >= 0 ? pi + 1 : (A->uh_n ? A->uh_n() : 0); if(at > Q.n) at = Q.n;
@@ -4598,6 +4606,32 @@ static void alsheet_do(lv_event_t *e){
     if(k == 0 && A && A->qnext_album){ A->qnext_album(ai); u2_toast(D && D->now < 0 ? tr("Playing album") : tr("Playing next")); }
     else if(k == 1 && A && A->qadd_album){ A->qadd_album(ai); u2_toast(D && D->now < 0 ? tr("Playing album") : tr("Album added to queue")); }
     else if(k == 2) artist_of_album(ai);
+}
+/* hold an album (or single) tile on an artist page: the same overlay as a song's three dots; "Go to genre" in place of the artist (you are already there) */
+static int g_hm_alb = -1;
+static void hm_do(lv_event_t *e){
+    int k = (int)(intptr_t)lv_event_get_user_data(e), ai = g_hm_alb; veil_out(&g_alveil);
+    if(ai < 0 || !D || ai >= D->n_albums) return;
+    if(k == 0 && A && A->qnext_album){ A->qnext_album(ai); u2_toast(D->now < 0 ? tr("Playing album") : tr("Playing next")); }
+    else if(k == 1 && A && A->qadd_album){ A->qadd_album(ai); u2_toast(D->now < 0 ? tr("Playing album") : tr("Album added to queue")); }
+    else if(k == 2 && A && A->open_genre){ const char *gn = D->albums[ai].genre; if(gn && gn[0]) for(int i = 0; i < D->n_genres; i++) if(D->genres[i] && !strcmp(D->genres[i], gn)){ A->open_genre(i); return; } u2_toast_err(ERR_NO_GENRE, tr("No genre")); }
+}
+static void album_hold(lv_event_t *e){
+    lv_obj_t *t = lv_event_get_current_target(e); int ai = (int)(intptr_t)lv_event_get_user_data(e); lv_obj_t *par = lv_obj_get_screen(t);
+    if(!par || !D || ai < 0 || ai >= D->n_albums || g_alveil) return;
+    g_hm_alb = ai;
+    lv_obj_t *v = lv_obj_create(par); lv_obj_remove_style_all(v); g_alveil = v; lv_obj_add_event_cb(v, alveil_del, LV_EVENT_DELETE, NULL);
+    lv_obj_set_size(v, 360, 360); lv_obj_set_pos(v, 0, 0); lv_obj_set_style_bg_color(v, C(u2r()->bg), 0); lv_obj_set_style_bg_opa(v, 232, 0);
+    lv_obj_clear_flag(v, LV_OBJ_FLAG_SCROLLABLE); lv_obj_add_flag(v, LV_OBJ_FLAG_CLICKABLE); lv_obj_clear_flag(v, LV_OBJ_FLAG_GESTURE_BUBBLE);
+    char up[64]; const char *tt = D->albums[ai].name; int k = 0; for(; tt[k] && k < 63; k++) up[k] = (tt[k] >= 'a' && tt[k] <= 'z') ? tt[k] - 32 : tt[k]; up[k] = 0;
+    T_(v, up, 19, 600, K_MUTE, LV_OPA_COVER, 60, 78, 380, 26, LV_TEXT_ALIGN_CENTER);
+    static const char *L[3] = { "Play next", "Add to queue", "Go to genre" };
+    for(int i = 0; i < 3; i++){
+        lv_obj_t *p = R_(v, 100, 138 + i * 62, 300, 56, 16, K_PILL, LV_OPA_COVER);
+        T_(p, tr(L[i]), 23, 600, K_LIGHT, LV_OPA_COVER, 0, 13, 300, 28, LV_TEXT_ALIGN_CENTER);
+        hit(p, hm_do, (void *)(intptr_t)i); mpill_in(p, i);
+    }
+    hit(v, alsheet_close, NULL);
 }
 static void alb_menu(lv_event_t *e){
     (void)e; if(!g_alroot || g_alveil || g_alb < 0) return;
@@ -4841,7 +4875,7 @@ void u2_artist_create(lv_obj_t *root, int ri){
               sg.stops[0] = (lv_gradient_stop_t){ .color = C(0x000000), .opa = 0, .frac = 0 }; sg.stops[1] = (lv_gradient_stop_t){ .color = C(0x000000), .opa = 150, .frac = 255 };
               lv_obj_t *sc2 = R_(tile, 0, tw * 0.45f, tw, tw * 0.55f, 0, 0x000000, LV_OPA_COVER); lv_obj_set_style_bg_grad(sc2, &sg, 0); lv_obj_remove_flag(sc2, LV_OBJ_FLAG_CLICKABLE); }
             { lv_obj_t *tl = T_(tile, al->name, 22, 700, 0xffffff, LV_OPA_COVER, 8, tw - 34, tw - 14, 28, LV_TEXT_ALIGN_LEFT); lv_label_set_long_mode(tl, LV_LABEL_LONG_DOT); lv_obj_remove_flag(tl, LV_OBJ_FLAG_CLICKABLE); }
-            hit(tile, album_tap, (void *)(intptr_t)j);
+            hit(tile, album_tap, (void *)(intptr_t)j); hold(tile, album_hold, (void *)(intptr_t)j);
             ak++;
         }
         for(int e = ak; ak > 0 && e % AG_COLS; e++){
@@ -4894,7 +4928,7 @@ void u2_alist_create(lv_obj_t *root, int ri, int kind){
             T_(row, al->name, 25, 700, 0xffffff, LV_OPA_COVER, 80, 6.5f, 280, 29, LV_TEXT_ALIGN_LEFT);
             char sn[32]; u2cnt(sn, sizeof sn, al->n_songs, "%d song", "%d songs");
             T_(row, sn, 19, 500, K_MUTE, LV_OPA_COVER, 80, 35.5f, 280, 22, LV_TEXT_ALIGN_LEFT);
-            hit(row, album_tap, (void *)(intptr_t)j); swipe_attach(row, SW_ALBUM, j);
+            hit(row, album_tap, (void *)(intptr_t)j); hold(row, album_hold, (void *)(intptr_t)j); swipe_attach(row, SW_ALBUM, j);
             n++;
         }
     }
@@ -4919,6 +4953,7 @@ int u2_dbg_queue_ok(void){
     return 1;
 }
 
+void u2_toast_err_pub(int code, const char *msg){ u2_toast_err(code, msg); }
 void u2_toast_pub(const char *msg){ u2_toast(msg); }   /* main.c: the player's "Starting..." looks like every other confirmation */
 
 /* the playing song changed: every colour the pages took from its cover is rebuilt in place (rows keep nothing but their scroll to the top) */

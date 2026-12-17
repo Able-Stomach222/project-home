@@ -630,7 +630,8 @@ static void br_sent(void){   /* the screen's bookkeeping after the transport act
 }
 static void br_play(void *u, int id, int handover){ (void)u; tx_play(&TX, id, handover, lv_tick_get()); br_sent(); }
 static void br_prep(void *u, int id){ (void)u; char sp[300]; if(mdb_song_path(id, sp, sizeof sp) && sp[0]) (void)u2dev_cover(sp); }   /* the next song's cover and colours are ready before it starts */
-static void br_stop(void *u){ (void)u; fprintf(stderr, "u2queue end: nothing left to play\n"); fflush(stderr); }
+static void br_stop(void *u){ (void)u; fprintf(stderr, "u2queue end: nothing left to play\n"); fflush(stderr);
+    if(ui_view_playing()) tx_pause(&TX, 1, lv_tick_get()); }   /* Auto Play off and the last song over: it waits where it ended (paused) instead of carrying on through the player's own order */
 extern unsigned ui_user_play_seq(void); extern void u2_toast_pub(const char *msg);
 static void br_park(void *u){ (void)u; tx_park(&TX, ui_view_playing(), lv_tick_get()); }   /* the player went on by itself with Auto Play off: pause it, do not queue it */
 static void br_fw(void *u, int dir){ (void)u; tx_fw(&TX, dir, lv_tick_get()); }   /* the queue has nothing to say: the player's own next / previous */
@@ -714,7 +715,7 @@ static void br_pump(void){
             }
         }
     }
-    { extern int scanner_flac_repair_pass(void); static uint32_t lfr; uint32_t nfr = lv_tick_get(); if(nfr - lfr >= 3000){ lfr = nfr; (void)scanner_flac_repair_pass(); { extern int scanner_flac_repair_notice(void); if(ui_screen_backlight_on() && scanner_flac_repair_notice()) u2_toast_pub("FLACs missing length: Settings > Library > Repair FLAC"); } } }   /* FLAC headers that wait for a lit panel and a charged battery: one every 3 s */
+    { extern int scanner_flac_repair_pass(void); static uint32_t lfr; uint32_t nfr = lv_tick_get(); if(nfr - lfr >= 3000){ lfr = nfr; (void)scanner_flac_repair_pass(); { extern int scanner_flac_repair_notice(void); if(ui_screen_backlight_on() && scanner_flac_repair_notice()) u2_toast_err_pub(51, "FLACs missing length: Settings > Library > Repair FLAC"); } } }   /* FLAC headers that wait for a lit panel and a charged battery: one every 3 s */
     q_player p; br_player(&p);
     { extern int ipc_player_mode(void); static int lpm = -2; int pm = ipc_player_mode(); if(pm != lpm){ fprintf(stderr, "u2mode: player work mode now %d (8 = Local, 10 = AirPlay, -1 = none seen) source_mode=%d\n", pm, ui_get_source_mode()); fflush(stderr); lpm = pm; } }
     if(lastp.have && !p.have){ fprintf(stderr, "u2end pos=%ld dur=%ld pcm=%d cur=%d n=%d\n", lastp.pos_ms, lastp.dur_ms, ui_local_pcm_running(), BR.cur, BR.n); fflush(stderr); }
