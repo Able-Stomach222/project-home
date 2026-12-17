@@ -414,6 +414,14 @@ void u2dev_batt_poll(void){   /* the battery and the charger are read every 2 s 
     static uint32_t last; static int have; if(have && lv_tick_elaps(last) < 2000) return; have = 1; last = lv_tick_get();
     DATA.batt = batt_pct(); { long cur = 0; int rep = 0; DATA.charging = power_charging(&cur, &rep) > 0; }
     stats_poll();
+    {   /* battery saver caps the CPU one step below its top speed (when the kernel offers frequency steps); the cap is lifted again when it ends */
+        static int was = -1; int now = u2_saver() ? 1 : 0;
+        if(now != was){ was = now; FILE *f = fopen("/sys/devices/system/cpu/cpu0/cpufreq/scaling_available_frequencies", "r");
+            if(f){ long fr[16]; int n = 0; while(n < 16 && fscanf(f, "%ld", &fr[n]) == 1) n++; fclose(f);
+                if(n >= 2){ long lo = fr[0], hi = fr[0], mid = 0; for(int i = 1; i < n; i++){ if(fr[i] < lo) lo = fr[i]; if(fr[i] > hi) hi = fr[i]; }
+                    for(int i = 0; i < n; i++) if(fr[i] < hi && fr[i] > mid) mid = fr[i];
+                    f = fopen("/sys/devices/system/cpu/cpu0/cpufreq/scaling_max_freq", "w"); if(f){ fprintf(f, "%ld", now ? mid : hi); fclose(f); } } } }
+    }
 }
 static void light_refresh(void){
     time_t t = time(NULL); struct tm tm; localtime_r(&t, &tm);

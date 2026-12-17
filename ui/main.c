@@ -5473,6 +5473,7 @@ int main(int argc, char **argv){
         int si = cfg_get_int("saver_idx", 2), oi = cfg_get_int("screenoff_idx", 3);
         int saver_timeout   = (si>=0 && si<5) ? TMAP[si] : 60;
         int screenoff_extra = (oi>=0 && oi<5) ? TMAP[oi] : 120;
+        { extern int u2_saver(void); if(u2_saver()){ if(saver_timeout <= 0 || saver_timeout > 15) saver_timeout = 15; if(screenoff_extra <= 0 || screenoff_extra > 15) screenoff_extra = 15; } }   /* battery saver: the screen dims and goes dark after 15 s each */
         /* Never sleep while the on-screen keyboard is open: it owns all touch, so a
          * dimmed/off saver couldn't be woken mid-typing (e.g. entering a Wi-Fi password). */
         /* Screen-off/dim wake on RAW touch: drain the raw evdev fd; ANY event means a finger touched,

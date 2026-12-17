@@ -983,9 +983,9 @@ static float bat_bake(lv_obj_t *box, int pct, uint32_t hi, int curved, float ang
 /* Battery saver: on at 20% and below (off again at 25% or on the charger). While it is on, everything that wakes the radio or runs an animation for looks stays off (artist photos and
  * online lyrics are not fetched, the island's cover stops turning) and the battery's fill is yellow. */
 int u2_saver(void){
-    static int on; int p = D ? D->batt : -1;
+    static int on; int p = D ? D->batt : -1; int mode = cfg_get_int("ui2_saver", 1);   /* 0 off, 1 auto (at 20% and below), 2 always on */
     if(!D || p < 0 || D->charging) on = 0; else if(p <= 20) on = 1; else if(p >= 25) on = 0;
-    return on;
+    return mode == 2 ? 1 : mode == 0 ? 0 : on;
 }
 static uint32_t bat_hi(int pct, int chg){ int unk = pct < 0; return chg ? 0x5fd47a : (pct <= 10 && !unk) ? 0xff5a4f : u2_saver() ? 0xffd60a : K_LIGHT; }
 static void bat_build(lv_obj_t *box, int pct, int chg){
@@ -3587,6 +3587,7 @@ static void bat_page(lv_obj_t *root){
     T_(root, "0:00", 14, 600, 0x808080, LV_OPA_COVER, gx, gy + gh + 4, 60, 18, LV_TEXT_ALIGN_LEFT); T_(root, "12:00", 14, 600, 0x808080, LV_OPA_COVER, gx + gw / 2 - 30, gy + gh + 4, 60, 18, LV_TEXT_ALIGN_CENTER); T_(root, "24:00", 14, 600, 0x808080, LV_OPA_COVER, gx + gw - 60, gy + gh + 4, 60, 18, LV_TEXT_ALIGN_RIGHT);
     lv_obj_t *m = R_(root, 195, 330, 110, 32, 16, 0x2a2a2a, LV_OPA_COVER); T_(m, g_bmode ? tr("Line") : tr("Bars"), 17, 650, 0xffffff, LV_OPA_COVER, 0, 0, 110, 32, LV_TEXT_ALIGN_CENTER); hit(m, bat_mode, NULL);
 }
+static void set_sv_pick(lv_event_t *e){ int i = (int)(intptr_t)lv_event_get_user_data(e); if(i >= 0 && i < 3) (void)cfg_set_int("ui2_saver", i); set_build(); }
 static const int AO_SECS[5] = { 30, 120, 300, 600, 0 };   /* Auto shutdown choices: 30 s, 2, 5, 10 min, never */
 int u2_autooff_secs(int stock){   /* what the player's idle power-off timer uses: the Auto shutdown choice (else the stock one), at most 30 s while the battery saver is on */
     int v = cfg_get_int("ui2_autooff_s", -1), s = v < 0 ? stock : v;
@@ -3612,6 +3613,17 @@ static void set_switch_row(lv_obj_t *p, int y, const char *txt, int on, lv_event
 static void set_build(void){
     lv_obj_t *root = g_sroot; if(!root) return; if(g_spage == 0 && g_setsc && lv_obj_is_valid(g_setsc)) g_set_sy = (int)lv_obj_get_scroll_y(g_setsc); g_setsc = NULL; if(g_sconf_tm){ lv_timer_delete(g_sconf_tm); g_sconf_tm = NULL; } g_sconf = NULL; lv_obj_clean(root); plain(root); root_bg(root, 0x000000); stat_row(root);
     if(g_spage == 1){ T_(root, tr("Battery"), 20, 650, 0x808080, LV_OPA_COVER, 50, 80, 400, 26, LV_TEXT_ALIGN_CENTER); bat_page(root); return; }
+    if(g_spage == 4){
+        T_(root, tr("Battery"), 22, 650, 0x808080, LV_OPA_COVER, 50, 80, 400, 30, LV_TEXT_ALIGN_CENTER);
+        char bt[40]; snprintf(bt, sizeof bt, "%d%%%s", D && D->batt >= 0 ? D->batt : 0, D && D->charging ? "  charging" : ""); T_(root, bt, 34, 700, 0xffffff, LV_OPA_COVER, 50, 112, 400, 42, LV_TEXT_ALIGN_CENTER);
+        T_(root, tr("Battery saver"), 17, 650, 0x808080, LV_OPA_COVER, 85, 168, 330, 22, LV_TEXT_ALIGN_LEFT);
+        static const char *const N[3] = { "Off", "Auto (at 20%)", "On" };
+        int cur = cfg_get_int("ui2_saver", 1);
+        for(int i = 0; i < 3; i++){ int sel = cur == i; lv_obj_t *b = set_row(root, 192 + i * 58, tr(N[i]), set_sv_pick, (void *)(intptr_t)i, sel ? 0x122015 : 0x0e0e0e, 0xffffff);
+            if(sel) R_(b, 290, 19, 16, 16, 8, 0x5fd47a, LV_OPA_COVER); }
+        set_row(root, 192 + 3 * 58 + 8, tr("Battery Usage"), set_goto, (void *)1, 0x0e0e0e, 0xffffff);
+        return;
+    }
     if(g_spage == 3){
         T_(root, tr("Screen off"), 22, 650, 0x808080, LV_OPA_COVER, 50, 80, 400, 30, LV_TEXT_ALIGN_CENTER);
         static const char *const N[5] = { "Off", "30 seconds", "1 minute", "2 minutes", "5 minutes" };
@@ -3632,7 +3644,7 @@ static void set_build(void){
     int y = 14;
     set_row(sc, y, "diskOS settings", set_disk, NULL, 0x0e0e0e, 0xffffff); y += 62;
     set_row(sc, y, "SSH", set_ssh, NULL, 0x0e0e0e, 0xffffff); y += 62;
-    set_row(sc, y, tr("Battery Usage"), set_goto, (void *)1, 0x0e0e0e, 0xffffff); y += 62;
+    set_row(sc, y, tr("Battery"), set_goto, (void *)4, 0x0e0e0e, 0xffffff); y += 62;
     { int v = cfg_get_int("ui2_autooff_s", -1); char t[40]; const char *lab = "Auto shutdown";
       lv_obj_t *b = set_row(sc, y, tr(lab), set_goto, (void *)2, 0x0e0e0e, 0xffffff); (void)t; (void)v; (void)b; y += 62; }
     set_row(sc, y, tr("Screen off"), set_goto, (void *)3, 0x0e0e0e, 0xffffff); y += 62;
