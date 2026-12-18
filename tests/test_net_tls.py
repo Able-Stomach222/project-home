@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 diskOS contributors
 """TLS context, pinned CA bundle and exact-host URL allowlist. No network."""
 import hashlib
 import os
@@ -58,7 +60,7 @@ class UrlAllowlist(unittest.TestCase):
 
     def test_hosts_are_exact(self):
         self.assertEqual(sorted(net_tls.ALLOWED_HOSTS),
-                         ['fiio-firmware.fiio.net', 'fiio-firmware.oss-us-west-1.aliyuncs.com'])
+                         ['discpick.fiio.net', 'fiio-firmware.fiio.net', 'fiio-firmware.oss-us-west-1.aliyuncs.com'])
         self.assertIsInstance(net_tls.ALLOWED_HOSTS, frozenset)
 
     def test_catalogue_urls_pass(self):

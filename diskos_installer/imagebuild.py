@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 diskOS contributors
 """Build a flashable diskOS image from the user's OWN stock firmware.
 
 Faithful Python port of the proven mkdiskos.sh / extract_stock_rootfs.sh logic:
@@ -37,16 +39,17 @@ PINNED_ROOTFS = {
     # V2.57: qualified 2026-09-28 on a real V2.57 Disc (installed-base probe x2, gate good/wrong-base/wrong-image,
     # production flash verified, first boot installed the embedded UI); fits the 768-block image.
     "257": ("111e4dd7ee3d7ff91ba7e61181690be7ffd22bd1bbd13ad513f5f015ffb302ae", 80596992),
+    "273": ("a6d97396d265c9df9ae7fcedc23df34fd1b1f7da30f2e0100f887380007f0073", 81620992),
 }
 # Firmware versions diskOS has been flash-tested against. Others have DIFFERENT command-tag
 # meanings, so diskOS built on them can send wrong commands and misbehave/reboot.
 # v2.40's 88 MB rootfs needs IMG_SIZE=96 MB + the 768-block writer (see IMG_SIZE note).
-TESTED_FW = {"209", "228", "240", "257"}
+TESTED_FW = {"209", "228", "240", "257", "273"}
 # Firmware diskOS may be INSTALLED on in this release: the four stock versions it supports. Only their exact
 # pinned images are accepted (validate_stock_rootfs(..., allow_override=False) on install/build), and there is no
 # override. On the Disc the writer's base gate additionally proves the kernel + recovery are that version's.
 # TESTED_FW governs validation of saved stock images for restore.
-INSTALL_FW = {"209", "228", "240", "257"}
+INSTALL_FW = {"209", "228", "240", "257", "273"}
 
 
 def require_installable(mver):
@@ -68,7 +71,9 @@ def validate_stock_rootfs(stock_squashfs, rep=None, allow_override=True):
     version.in - cheap enough to run on every path. DISKOS_ALLOW_UNTESTED_FW=1 relaxes E221/E224."""
     rep = rep or CLIReporter()
     import hashlib, tempfile, shutil
-    unsq = bundle.native("unsquashfs")
+    unsq = (_selected_squashfs_pair[1]
+            if bundle.platform_probe.host()[0] == "linux" and _selected_squashfs_pair
+            else bundle.native("unsquashfs"))
     with open(stock_squashfs, "rb") as f:
         if f.read(4) != SQUASH_MAGIC:
             raise BuildError("not a squashfs image (bad magic) - not a Snowsky Disc rootfs", code="E220")
@@ -504,6 +509,56 @@ _BLOCK = (
 )
 
 
+# --- V2.73 boot script layout -------------------------------------------------------------------------------------
+# V2.73's fiio_init.sh is restructured: start_fiio()/stop_fiio() functions, PID-based supervision (kill -0 $PID_UI,
+# no pgrep by name) and a third-party-app launcher. The same gates apply: diskOS only starts when S96 selected it, S97
+# completed (/tmp/.diskos_ready) and both /usr/data files exist; everything else runs the stock bare names. Reviewed
+# against this one script (KNOWN_FIIO_INIT_273_SHA256); no other script is patched.
+KNOWN_FIIO_INIT_273_SHA256 = {"1bb422dce84551ca449e7e76a3993eb45e2e745b48b1be49d99605284d04adbb"}
+_PRE_273 = (
+    "# diskOS SD guard: the stock player runs 'umount /tmp/sdcard; rm -rf /tmp/sdcard' without checking\n"
+    "# the umount; /opt/diskos/bin/rm refuses card operands. Exported before any launch.\n"
+    + _GUARD_PATH_LINE + "\n" + _NAMES_PATH + _OTA_HELPERS
+)
+_START_273 = 'start_fiio() {\n'
+_CHAIN_ANCHOR_273 = '    local startup_reason=${1:-boot}\n    if [ "$COREDUMP_FLAG" = "1" ]; then\n'
+_CHAIN_273 = (
+    '    local startup_reason=${1:-boot}\n'
+    '    # diskOS override: our UI + the player from /usr/data, only when selected, ready and installed; any other\n'
+    '    # state runs the stock binaries below.\n'
+    '    ' + _IF_LINE + ' && diskos_ota_build; then\n'
+    '        ' + _LAUNCH_CMD + '\n'
+    '        PID_UI=$!\n'
+    '        sleep 2\n'
+    '        /usr/data/mq_player &\n'
+    '        PID_PLAYER=$!\n'
+    '    elif ' + _IF_LINE.split("if ", 1)[1] + '; then\n'
+    '        /usr/data/mq_ui &\n'
+    '        PID_UI=$!\n'
+    '        sleep 2\n'
+    '        /usr/data/mq_player &\n'
+    '        PID_PLAYER=$!\n'
+    '    elif ' + _SELECT_LINE + ' && [ -f /tmp/.diskos_ready ] && [ "$COREDUMP_FLAG" = "1" ]; then\n'
+)
+_STOP_273_OLD = '    killall -9 udhcpc wpa_supplicant curl wget bluetoothd bluealsa brcm_patchram_plus 2>/dev/null\n'
+_STOP_273_NEW = '    killall -9 mq_ui udhcpc wpa_supplicant curl wget bluetoothd bluealsa brcm_patchram_plus 2>/dev/null\n'
+_PLAYER_273_OLD = '    PLAYER_BINARY=/usr/data/mq_player\n'
+_PLAYER_273_NEW = '    PLAYER_BINARY=mq_player\n'
+
+
+def _patched_boot_bytes_273(s):
+    for what, text in (("start_fiio", _START_273), ("launch chain", _CHAIN_ANCHOR_273),
+                       ("stop_fiio cleanup", _STOP_273_OLD), ("player binary", _PLAYER_273_OLD)):
+        if s.count(text) != 1:
+            raise BuildError(f"boot-hook anchor ({what}) not found or ambiguous in fiio_init.sh - "
+                             "incompatible firmware boot structure; do not ship this base untested.", code="E223")
+    s = s.replace(_START_273, _PRE_273 + _START_273)
+    s = s.replace(_CHAIN_ANCHOR_273, _CHAIN_273)
+    s = s.replace(_STOP_273_OLD, _STOP_273_NEW)
+    s = s.replace(_PLAYER_273_OLD, _PLAYER_273_NEW)
+    return s.encode("utf-8")
+
+
 # The pristine stock fiio_init.sh the boot-hook patch was designed and tested against, hashed as RAW BYTES.
 # It is byte-identical on V1.95, V2.09 (from the pin-verified stock image), V2.28, V2.40 and V2.57. Any
 # other script is refused outright - there is no override for this one - because the patch's safety rests
@@ -520,6 +575,8 @@ _USR_DATA_ALLOWED = (
     '/usr/data/mq_player &',
     _LAUNCH_CMD,
     _LAUNCH_RUN + " &",
+    # V2.73's own coredump branch, kept verbatim but only reachable through the readiness gate (see _CHAIN_273)
+    'FIIO_UI_STARTUP_REASON="$startup_reason" MALLOC_CHECK_=3 /usr/data/mq_ui 2>/usr/data/fiio/log/mq_ui_stderr.log &',
 )
 
 
@@ -546,15 +603,26 @@ def _validate_boot_hook(fi):
         bad("contains a carriage return")
     if fi.count("diskOS override") != 1:
         bad("does not contain exactly one diskOS boot-hook patch")
+    v73 = "start_fiio() {" in fi          # the V2.73 boot script layout (PID-tracked start_fiio function)
     g = fi.find(_GUARD_PATH_LINE)
-    if g < 0 or g > fi.find("diskOS override"):
+    if g < 0 or (not v73 and g > fi.find("diskOS override")):
         bad("lacks the SD-guard PATH export before the launch block")
-    if fi.count(_OTA_BRANCH) != 1 or fi.count(_WATCH_NAMES) != 1:
-        bad("does not contain exactly one OTA branch (gated on diskos_ota_build)")
-    if fi.count(_OTA_HELPERS) != 1 or fi.find(_OTA_HELPERS) > fi.find("diskOS override"):
-        bad("lacks the OTA helper functions before the launch block")
-    if fi.count(_BLOCK + "\n    /usr/data/mq_ui &") != 1:
-        bad("does not contain the generated launch block followed by the branch it replaced")
+    if v73:
+        if fi.count(_PRE_273) != 1 or fi.find(_PRE_273) > fi.find("start_fiio() {"):
+            bad("lacks the guard/helper block before start_fiio")
+        if fi.count(_CHAIN_273) != 1:
+            bad("does not contain exactly one V2.73 launch chain")
+        if fi.count(_STOP_273_NEW) != 1:
+            bad("lacks the stop_fiio cleanup of the diskOS UI")
+        if "PLAYER_BINARY=/usr/data" in fi:
+            bad("still runs /usr/data/mq_player outside the readiness gate")
+    else:
+        if fi.count(_OTA_BRANCH) != 1 or fi.count(_WATCH_NAMES) != 1:
+            bad("does not contain exactly one OTA branch (gated on diskos_ota_build)")
+        if fi.count(_OTA_HELPERS) != 1 or fi.find(_OTA_HELPERS) > fi.find("diskOS override"):
+            bad("lacks the OTA helper functions before the launch block")
+        if fi.count(_BLOCK + "\n    /usr/data/mq_ui &") != 1:
+            bad("does not contain the generated launch block followed by the branch it replaced")
     lines = fi.splitlines()
     for i, ln in enumerate(lines):
         st = ln.strip()
@@ -623,6 +691,11 @@ def _patched_boot_bytes(raw):
     """Derive the boot hook from pinned raw bytes, independent of storage."""
     import hashlib
     sha = hashlib.sha256(raw).hexdigest()
+    if sha in KNOWN_FIIO_INIT_273_SHA256:
+        s73 = raw.decode("utf-8")
+        if "diskOS override" in s73:
+            raise BuildError("fiio_init.sh already contains a diskOS marker - refusing to patch it again.", code="E223")
+        return _patched_boot_bytes_273(s73)
     if sha not in KNOWN_FIIO_INIT_SHA256:
         raise BuildError(f"fiio_init.sh (sha256 {sha[:12]}...) is not the stock boot script the diskOS boot "
                          "hook was built and tested against - refusing to patch this firmware.", code="E223")
@@ -658,7 +731,7 @@ def _patch_fiio_init(path, rep):
 OTA_DIR = "etc/diskos-ota"
 DEFAULT_MIN_KEY_EPOCH = 1
 # Match the UI release epoch shipped by this installer.
-DEFAULT_MIN_UI_EPOCH = 7
+DEFAULT_MIN_UI_EPOCH = 8
 _P256_SPKI_PREFIX = bytes.fromhex("3059301306072a8648ce3d020106082a8648ce3d030107034200")   # SubjectPublicKeyInfo, id-ecPublicKey/prime256v1, uncompressed point
 _OTA_FILES = (("root.pub.pem", 0o644), ("epochs", 0o644), ("diskos-verify.sh", 0o644))
 
@@ -837,7 +910,58 @@ def _run(cmd, msys_paths=(), **kw):
     return subprocess.run(cmd, env=env, **kw)
 
 
+# A capability-qualified Linux fallback belongs to this process run. Keep it out
+# of bundle.native: native resolution must continue to expose broken vendor files.
+_selected_squashfs_pair = None
+
+
+def _squashfs_tools():
+    if bundle.platform_probe.host()[0] == "linux" and _selected_squashfs_pair:
+        return _selected_squashfs_pair
+    unsq = bundle.native("unsquashfs")
+    return bundle.native("mksquashfs"), unsq
+
+
+def _check_squashfs_pair(mksq, unsq, probe, rep):
+    global _selected_squashfs_pair
+    linux = bundle.platform_probe.host()[0] == "linux"
+    if linux and _selected_squashfs_pair:
+        mksq, unsq = _selected_squashfs_pair
+    try:
+        if linux and bundle.is_vendored(mksq) != bundle.is_vendored(unsq):
+            raise BuildError("squashfs LZO capability check failed: incomplete bundled pair",
+                             code="E104", action="install squashfs-tools with LZO support, or "
+                             "repair/rebuild both bundled tools with " + bundle.native_build_script("squashfs"))
+        probe(mksq, unsq)
+    except BuildError as original:
+        if (original.code != "E104" or not linux or
+                not any(bundle.is_vendored(p) for p in (mksq, unsq))):
+            raise
+        # Explicit retry AFTER capability failure; never combine tool origins.
+        pair = tuple(bundle._which_abs(name) for name in ("mksquashfs", "unsquashfs"))
+        vendor_real = os.path.realpath(bundle.vendor_dir())
+        if not all(pair) or any(
+                bundle.is_vendored(p) or
+                os.path.commonpath((os.path.realpath(p), vendor_real)) == vendor_real
+                for p in pair):
+            raise
+        try:
+            probe(*pair)
+        except (BuildError, OSError, ValueError, subprocess.SubprocessError):
+            raise original from None  # preserve the original message and repair hint
+        _selected_squashfs_pair = pair
+        (rep or CLIReporter()).log(
+            f"Bundled squashfs capability check failed ({original}); "
+            f"using system squashfs-tools pair for this run: {pair[0]} + {pair[1]}")
+
+
 def check_squashfs_tools(mksq, unsq, rep=None):
+    """Check LZO capability, explicitly selecting a Linux system pair on failure."""
+    _check_squashfs_pair(mksq, unsq,
+                         lambda mk, un: _probe_squashfs_tools(mk, un, rep), rep)
+
+
+def _probe_squashfs_tools(mksq, unsq, rep=None):
     """Prove the resolved squashfs tools can actually PACK and EXTRACT with the exact
     stock LZO parameters, BEFORE the real build touches the firmware. A system mksquashfs
     built without LZO (or an otherwise broken tool) fails here with a clear, actionable
@@ -1161,6 +1285,12 @@ def validate_stock_archive(stock_squashfs, unsq, spool_root, rep=None, allow_ove
 
 
 def check_archive_squashfs_tools(mksq, unsq, spool_root, rep=None):
+    """Check pseudo support with the same explicit Linux pair fallback policy."""
+    _check_squashfs_pair(mksq, unsq,
+                         lambda mk, un: _probe_archive_squashfs_tools(mk, un, spool_root, rep), rep)
+
+
+def _probe_archive_squashfs_tools(mksq, unsq, spool_root, rep=None):
     """Opt-in pseudo pack/export capability check with stock LZO parameters."""
     import tempfile
     from .pseudofs import MARK
@@ -1379,8 +1509,7 @@ def build_image(stock_squashfs, ui_binary, variant, out_bin, workdir, rep=None, 
     ota_cfg = resolve_ota_config(ota_rootpub, min_key_epoch, min_ui_epoch, no_ota)     # BEFORE any heavy work: a bad key fails fast
     rep.log("OTA updates: " + describe_ota(ota_cfg))
 
-    unsq = bundle.native("unsquashfs")
-    mksq = bundle.native("mksquashfs")
+    mksq, unsq = _squashfs_tools()
     # A fresh identity belongs to this image, including same-version rebuilds.
     flash_id = (secrets.token_hex(16) + "\n").encode("ascii")
     if host == "windows":
@@ -1389,6 +1518,8 @@ def build_image(stock_squashfs, ui_binary, variant, out_bin, workdir, rep=None, 
     # Prove the resolved squashfs tools can pack+extract with the stock LZO params BEFORE
     # unpacking the firmware - so a system tool without LZO fails cleanly, not mid-build.
     check_squashfs_tools(mksq, unsq, rep)
+    if host == "linux" and _selected_squashfs_pair:
+        mksq, unsq = _selected_squashfs_pair
     with _case_sensitive_extract_root(workdir, rep) as extract_root:
         rf = os.path.join(extract_root, "rf")
         if os.path.isdir(rf):

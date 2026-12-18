@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Streaming download of one pinned FiiO firmware ZIP into the verified cache.
 
 The bytes go straight into a cache-owned .part file in bounded chunks. This
@@ -132,6 +132,8 @@ def download(version, run_lock=None, progress=None, cancel=None, context=None,
     """
     pin = firmware_catalogue._pin(version)
     started = clock()
+    if pin.ota:
+        return _download_ota(version, pin, run_lock, progress, cancel, context, timeout, deadline, clock)
 
     def check():
         if cancel is not None and cancel():
@@ -218,6 +220,100 @@ def download(version, run_lock=None, progress=None, cancel=None, context=None,
                 raise _write_error(exc) from exc
             published = True
             return path
+    finally:
+        if partial and not published:
+            try:
+                os.unlink(partial)
+            except OSError:
+                pass
+
+
+def _get(url, ctx, timeout, limit):
+    """One small file, fully in memory: https, allowed host, no redirects, at most `limit` bytes."""
+    url = net_tls.check_url(url)
+    opener = urllib.request.build_opener(urllib.request.HTTPSHandler(context=ctx), _NoRedirect())
+    request = urllib.request.Request(url, headers={'User-Agent': 'diskos-installer', 'Accept-Encoding': 'identity'})
+    try:
+        with opener.open(request, timeout=timeout) as response:
+            if response.status != 200:
+                raise HttpStatusError(response.status)
+            body = response.read(limit + 1)
+    except urllib.error.HTTPError as exc:
+        status = exc.code
+        exc.close()
+        raise HttpStatusError(status) from None
+    except (urllib.error.URLError, OSError, http.client.HTTPException) as exc:
+        raise _classify(exc) from exc
+    if len(body) > limit:
+        raise SizeMismatch('A file from FiiO is larger than expected')
+    return body
+
+
+def _download_ota(version, pin, run_lock, progress, cancel, context, timeout, deadline, clock):
+    """Assemble the pinned ZIP from FiiO's OTA directory: every file is listed in FiiO's manifest, is checked against
+    it, and is stored in FiiO's ZIP layout (main_os/ota_vNNN/..., sorted, stored, fixed timestamp), so the result is
+    byte-for-byte reproducible and is accepted only if the whole ZIP matches the pinned size and SHA-256."""
+    import hashlib
+    import re
+    import zipfile
+    started = clock()
+
+    def check():
+        if cancel is not None and cancel():
+            raise Cancelled('Firmware download cancelled')
+        if clock() - started > deadline:
+            raise DeadlineExceeded('The download took too long', action='retry, or use the browser download')
+
+    check()
+    ctx = context if context is not None else net_tls.build_context()
+    base = pin.ota if pin.ota.endswith('/') else pin.ota + '/'
+    try:
+        manifest = _get(base + 'manifest.sha256', ctx, timeout, 1 << 20)
+    except net_tls.UrlNotAllowed as exc:
+        raise RedirectRefused('Catalogue URL is not allowed: %s' % exc) from exc
+    entries = {}
+    for line in manifest.decode('ascii', 'strict').splitlines():
+        m = re.fullmatch(r'SHA256\(ota/([A-Za-z0-9_.\-]+)\)= ([0-9a-f]{64})', line.strip())
+        if m and m.group(1) != 'manifest.sha256':
+            entries[m.group(1)] = m.group(2)
+    if not entries or len(entries) > 500:
+        raise SizeMismatch('FiiO\'s file list is not what was expected')
+    sub = re.search(r'/(main_os/ota_v\d+)/?$', pin.ota)
+    if not sub:
+        raise RedirectRefused('Catalogue OTA path is not recognised')
+    root = sub.group(1)
+    names = sorted(set(entries) | {'manifest.sha256', 'manifest.sha256.sig', 'ota_v%s.ok' % version})
+    total = pin.size
+    partial = None
+    published = False
+    try:
+        partial = firmware_catalogue.new_partial(version, run_lock)
+        done = 0
+        with _writing(_open(partial, 'wb')) as out, zipfile.ZipFile(out, 'w', zipfile.ZIP_STORED) as zf:
+            if progress:
+                progress(0, total)
+            for name in names:
+                check()
+                body = manifest if name == 'manifest.sha256' else _get(base + name, ctx, timeout, 8 << 20)
+                if name in entries and hashlib.sha256(body).hexdigest() != entries[name]:
+                    raise HashMismatch('%s does not match FiiO\'s file list' % name)
+                info = zipfile.ZipInfo('%s/%s' % (root, name), (2026, 12, 18, 0, 0, 0))
+                info.compress_type = zipfile.ZIP_STORED
+                info.external_attr = 0o644 << 16
+                zf.writestr(info, body)
+                done += len(body)
+                if progress:
+                    progress(min(done, total), total)
+        try:
+            path = firmware_catalogue.promote(partial, version, run_lock, check=check)
+        except ValueError as exc:
+            raise HashMismatch('The download does not match the verified FiiO %s file' % version) from exc
+        except OSError as exc:
+            raise _write_error(exc) from exc
+        published = True
+        if progress:
+            progress(total, total)
+        return path
     finally:
         if partial and not published:
             try:

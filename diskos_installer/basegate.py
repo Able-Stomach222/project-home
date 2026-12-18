@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (c) 2026 diskOS contributors
 """Installed-base gate: what the Disc must already be running before a rootfs can be written, and the flash plan that
 tells the NAND writer (flash/my_write6.c) to check it.
@@ -32,6 +32,12 @@ CATALOGUE = {
             "recovery_rootfs": (14151680, "b093b73076bf4e6040b0d90f8e1a042818db3a8417ea6da520d3de4c10dbb4c5")},
     "257": {"id": "v257-r18", "name": "V2.57 (recovery 18)",
             "main_kernel": (4423744, "1a9484efcb64c391b23910306e867cb628af07e059d0d1ccc13e85269e030ed2"),
+            "recovery_kernel": (4051008, "9561ccb7ad1bd752eb421509847760a5a88d4ccb49c8a75eb6710b1e9aaf9113"),
+            "recovery_rootfs": (16527360, "73b0f8e834d36c0fae9b23f8832df59195bd0f4252a42a1afe4dd15ce0898780")},
+    # V2.73 ships a new main kernel (4.4.94 #263, measured from FiiO's OTA chunks); the recovery system is still
+    # recovery 18, unchanged from V2.57.
+    "273": {"id": "v273-r18", "name": "V2.73 (recovery 18)",
+            "main_kernel": (4423744, "74c021b70d2f13c15fb0b66f98fef0e26de49b179466fb448b0a21387a6c8153"),
             "recovery_kernel": (4051008, "9561ccb7ad1bd752eb421509847760a5a88d4ccb49c8a75eb6710b1e9aaf9113"),
             "recovery_rootfs": (16527360, "73b0f8e834d36c0fae9b23f8832df59195bd0f4252a42a1afe4dd15ce0898780")},
 }

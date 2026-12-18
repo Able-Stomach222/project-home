@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Pinned official packages and a verified, owned cache. No network access."""
 import contextlib
 import hashlib
@@ -17,6 +17,7 @@ class Firmware(NamedTuple):
     size: int
     sha256: str
     name: str
+    ota: str = None     # base URL of an OTA directory to assemble the ZIP from (FiiO published no ZIP for this version)
 
 
 CATALOGUE = MappingProxyType({
@@ -32,6 +33,12 @@ CATALOGUE = MappingProxyType({
     '257': Firmware(
         'https://fiio-firmware.fiio.net/DISC/SNOWSKY_DISC_update_20260909_v257.zip',
         105680009, '2bfad000609440bcbf492468e9e5f8f3d5e0bade797323431a15b5755688bfcf', 'FiiO V2.57'),
+    # FiiO has not published a V2.73 ZIP yet (OTA only). This is the main_os OTA directory of FiiO's own update server
+    # (discpick.fiio.net/v273/...), every file checked against FiiO's manifest, stored in FiiO's ZIP layout.
+    '273': Firmware(
+        'https://discpick.fiio.net/v273/main_os/ota_v273/SNOWSKY_DISC_update_v273_ota.zip',
+        86092616, '5b0e14ce0c20502bda8016ca80dd35ac5c3557e5fdcad21b9a4361b60a77c537', 'FiiO V2.73 (OTA package)',
+        ota='https://discpick.fiio.net/v273/main_os/ota_v273/'),
 })
 
 

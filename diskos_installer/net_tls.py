@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: GPL-3.0-or-later
 """One verified TLS context and the exact-host URL allowlist for firmware fetches.
 
 Trust model: the system default roots AND the pinned certifi bundle are both
@@ -18,7 +18,7 @@ from urllib.parse import urlsplit
 
 from . import errors
 
-ALLOWED_HOSTS = frozenset(('fiio-firmware.fiio.net', 'fiio-firmware.oss-us-west-1.aliyuncs.com'))
+ALLOWED_HOSTS = frozenset(('fiio-firmware.fiio.net', 'fiio-firmware.oss-us-west-1.aliyuncs.com', 'discpick.fiio.net'))
 
 
 class UrlNotAllowed(ValueError):

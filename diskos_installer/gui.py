@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 diskOS contributors
 """Tkinter/ttk graphical installer.
 
 Architecture:
@@ -28,7 +30,7 @@ PANEL, WARN, OKC, ERRC = gui_theme.PANEL, gui_theme.WARN, gui_theme.OK, gui_them
 IDLE, RUNNING, CONFIRM, SUCCESS, FAILED = "idle", "running", "confirm", "success", "failed"
 
 # firmware the Disc may run: (catalogue version, dropdown label); the first is preselected
-FW_CHOICES = (("257", "V2.57 (latest)"), ("240", "V2.40"), ("228", "V2.28"), ("209", "V2.09"))
+FW_CHOICES = (("273", "V2.73 (latest)"), ("257", "V2.57"), ("240", "V2.40"), ("228", "V2.28"), ("209", "V2.09"))
 FW_HINT = ("On the Disc: Settings > System > Device Info > Firmware (diskOS), or "
            "Settings > System Settings > About device (stock FiiO).")
 MB = 10 ** 6

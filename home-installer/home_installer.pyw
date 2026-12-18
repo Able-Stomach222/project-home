@@ -39,14 +39,20 @@ KEY_SHA256 = "cd4358c379547647377ca655f0e367f9222d36b5db9c2497b1c844a9db55cd8e" 
 CLI_GUESS = [os.path.join(APP, "diskos-installer-cli.exe"),
              os.path.join(APP, "..", "diskos-installer-windows-x86_64", "diskos-installer-cli.exe")]
 FW_GUESS = os.path.join(os.environ.get("LOCALAPPDATA", ""), "diskos-installer", "firmware",
-                        "SNOWSKY_DISC_update_20260909_v257.zip")
+                        "SNOWSKY_DISC_update_v273_ota.zip")
 NOWIN = 0x08000000
-UI_SHA256 = "57fa244705c6289b6e3533e4a6c9faea5323c6597930deffddc1309321db454a"   # the exact mq_ui this installer ships (update with every new build)
-FW_KNOWN = {"2bfad000609440bcbf492468e9e5f8f3d5e0bade797323431a15b5755688bfcf": "V2.57"}   # official FiiO zips, by content hash (file name does not matter)
-FW_NAME = "SNOWSKY_DISC_update_20260909_v257.zip"
-# FiiO's own download of that exact file (the same pinned address, size and hash the stock diskOS installer uses). Anything else is refused.
-FW_URL = "https://fiio-firmware.fiio.net/DISC/" + FW_NAME
-FW_HOST, FW_SIZE = "fiio-firmware.fiio.net", 105680009
+UI_SHA256 = "bf8a77c1ba90fbb66c761f0b7e31b1a3323a09512f41caa222d9a36915bb396f"   # the exact mq_ui this installer ships (update with every new build)
+# Official FiiO packages, by content hash (file name does not matter). V2.73: FiiO has published no ZIP yet (OTA only), so the
+# installer assembles FiiO's own OTA files into the ZIP layout the installer CLI reads; the result must match this hash exactly.
+FW_KNOWN = {"5b0e14ce0c20502bda8016ca80dd35ac5c3557e5fdcad21b9a4361b60a77c537": "V2.73",
+            "2bfad000609440bcbf492468e9e5f8f3d5e0bade797323431a15b5755688bfcf": "V2.57"}
+FW_NAME = "SNOWSKY_DISC_update_v273_ota.zip"
+FW_OTA = "https://discpick.fiio.net/v273/main_os/ota_v273/"
+FW_HOST, FW_SIZE = "discpick.fiio.net", 86092616
+# b0hemia's v1.2.2 CLI does not know V2.73. payload/diskos-installer-cli.exe is that same exe with our updated installer modules
+# (V2.73 pins, boot hook, base gate) in its python archive (tools/patch_cli.py rebuilds it); it replaces the downloaded one after a hash check.
+CLI_ORIG_SHA256 = "e0458b839b20b0b4ea142de147a60c3323684ed2450cc6b93db35964a20f93e0"
+CLI_PATCHED_SHA256 = "6e060ef8ccfceb97257c413e2b47f98808fd613f5d061facbee46142c87cd2ce"
 FW_SHA256 = next(iter(FW_KNOWN))
 FW_PAGE = "https://forum.fiio.com/note/showNoteContent.do?id=202601311712087234434"      # FiiO's firmware page, for a manual download
 # The diskOS installer CLI, from b0hemia's own GitHub release (MIT licence in that release). It is downloaded on request, never bundled here.
@@ -195,8 +201,77 @@ def download_file(url, dest, size, sha, hosts, progress, cancel, need):
     except Exception as e: raise FwError("could not download (%s)" % (getattr(e, "reason", None) or e))
 
 def download_fw(dest, progress, cancel):
-    """FiiO's official V2.57 zip, from FiiO's own host."""
-    download_file(FW_URL, dest, FW_SIZE, FW_SHA256, (FW_HOST,), progress, cancel, FW_SIZE * 2)
+    """FiiO's V2.73 OTA files from FiiO's own host, stored in FiiO's ZIP layout (sorted, stored, fixed timestamps), then checked
+    against the pinned size and SHA-256 of the whole ZIP. Nothing that does not match is kept."""
+    import re
+    ctx = ssl.create_default_context()
+    def get(name, limit):
+        u = urllib.parse.urlparse(FW_OTA + name)
+        if u.scheme != "https" or u.hostname != FW_HOST: raise FwError("refused a download address")
+        class NoRedirect(urllib.request.HTTPRedirectHandler):
+            def redirect_request(self, *a, **k): return None
+        op = urllib.request.build_opener(urllib.request.HTTPSHandler(context=ctx), NoRedirect())
+        for attempt in range(4):
+            if cancel.is_set(): raise FwError("cancelled")
+            try:
+                with op.open(urllib.request.Request(FW_OTA + name, headers={"User-Agent": "ProjectHOME-installer"}), timeout=30) as r:
+                    b = r.read(limit + 1)
+                if len(b) > limit: raise FwError("a file from FiiO is larger than expected")
+                return b
+            except FwError: raise
+            except Exception as e:
+                if attempt == 3: raise FwError("could not download (%s)" % (getattr(e, "reason", None) or e))
+                time.sleep(2)
+    manifest = get("manifest.sha256", 1 << 20)
+    want = {}
+    for line in manifest.decode("ascii", "replace").splitlines():
+        m = re.fullmatch(r"SHA256\(ota/([A-Za-z0-9_.\-]+)\)= ([0-9a-f]{64})", line.strip())
+        if m and m.group(1) != "manifest.sha256": want[m.group(1)] = m.group(2)
+    if not want or len(want) > 500: raise FwError("FiiO's file list is not what was expected")
+    names = sorted(set(want) | {"manifest.sha256", "manifest.sha256.sig", "ota_v273.ok"})
+    os.makedirs(os.path.dirname(dest), exist_ok=True)
+    part = dest + ".part"; done = 0
+    try:
+        with zipfile.ZipFile(part, "w", zipfile.ZIP_STORED) as z:
+            for n in names:
+                if cancel.is_set(): raise FwError("cancelled")
+                b = manifest if n == "manifest.sha256" else get(n, 8 << 20)
+                if n in want and hashlib.sha256(b).hexdigest() != want[n]: raise FwError("%s does not match FiiO's file list" % n)
+                zi = zipfile.ZipInfo("main_os/ota_v273/" + n, (2026, 12, 18, 0, 0, 0)); zi.compress_type = zipfile.ZIP_STORED; zi.external_attr = 0o644 << 16
+                z.writestr(zi, b); done += len(b); progress(min(done, FW_SIZE))
+        h = hashlib.sha256()
+        with open(part, "rb") as f:
+            for b in iter(lambda: f.read(1 << 20), b""): h.update(b)
+        if os.path.getsize(part) != FW_SIZE or h.hexdigest() != FW_SHA256: raise FwError("the assembled firmware failed verification, so it was not kept")
+        os.replace(part, dest)
+    except FwError:
+        try: os.remove(part)
+        except OSError: pass
+        raise
+    except Exception as e:
+        try: os.remove(part)
+        except OSError: pass
+        raise FwError("could not download (%s)" % e)
+
+def ensure_patched_cli(exe):
+    """V2.73 needs the updated installer modules. Replaces b0hemia's unmodified v1.2.2 exe with the shipped, hash-checked one
+    (the original is kept as .orig). Returns an error text, or "" when the exe is the updated one."""
+    try:
+        def sha(p):
+            h = hashlib.sha256()
+            with open(p, "rb") as f:
+                for b in iter(lambda: f.read(1 << 20), b""): h.update(b)
+            return h.hexdigest()
+        cur = sha(exe)
+        if cur == CLI_PATCHED_SHA256: return ""
+        src = os.path.join(PAY, "diskos-installer-cli.exe")
+        if cur != CLI_ORIG_SHA256: return "this installer CLI is not the v1.2.2 one the V2.73 update was made for"
+        if not os.path.exists(src) or sha(src) != CLI_PATCHED_SHA256: return "the bundled V2.73 installer update is missing or damaged"
+        bak = exe + ".orig"
+        if not os.path.exists(bak): shutil.copy2(exe, bak)
+        tmp = exe + ".new"; shutil.copy2(src, tmp); os.replace(tmp, exe)
+        return "" if sha(exe) == CLI_PATCHED_SHA256 else "could not update the installer CLI"
+    except Exception as e: return "could not update the installer CLI (%s)" % e
 
 def download_cli(progress, cancel, unpacking):
     """b0hemia's diskOS installer zip, checked against the pinned hash, then unpacked into LOCALAPPDATA. Returns the CLI path."""
@@ -563,7 +638,7 @@ class App(tk.Tk):
         if p: var.set(p); self.verify_async(); self.refresh()
 
     def get_fw(self, auto=False):
-        """Download button: fetch FiiO's official V2.57 zip (or Cancel while it runs). auto=True: started by the installer itself."""
+        """Download button: fetch FiiO's V2.73 firmware package (or Cancel while it runs). auto=True: started by the installer itself."""
         if self.flashing: return
         if self.dl_active:
             if not auto: self.dl_cancel.set()
@@ -574,7 +649,7 @@ class App(tk.Tk):
             return
         self.dl_auto = auto
         self.dl_active = True; self.dl_cancel.clear(); self.gb.config(text="Cancel"); self.refresh()
-        if auto: self.say("Firmware: none found, downloading from FiiO if no verified copy is found (about 101 MB).\n")
+        if auto: self.say("Firmware: none found, downloading from FiiO if no verified copy is found (about 86 MB).\n")
         else: self.say("Looking for anything missing, then downloading it from the official sources (installer CLI about 300 MB, firmware about 101 MB).\n")
         threading.Thread(target=self.dl_work, daemon=True).start()
 
@@ -612,7 +687,7 @@ class App(tk.Tk):
                 pct = n * 100 // FW_SIZE
                 if pct >= last[0] + 5: last[0] = pct; self.after(0, self.say, "Firmware: downloading from FiiO... %d%%\n" % pct)
             download_fw(FW_GUESS, prog, self.dl_cancel)
-            self.after(0, self.dl_done, FW_GUESS, "Firmware: downloaded and verified (official FiiO V2.57).\n")
+            self.after(0, self.dl_done, FW_GUESS, "Firmware: downloaded and verified (official FiiO V2.73).\n")
         except FwError as e: self.after(0, self.dl_fail, str(e))
         except Exception as e: self.after(0, self.dl_fail, str(e))
 
@@ -743,7 +818,7 @@ class App(tk.Tk):
             # lay the text out between the PC and the Disc: shrink the font until it fits, drop the firmware note first
             gx0 = pcb[2] + S(26); gx1 = dsb[0] - S(26); span = max(10, gx1 - gx0)
             big, small = max(7, round(20 * self.sc)), max(6, round(11 * self.sc))
-            sub = " FiiO V2.57 Verified" if fw_ok else ""
+            sub = (" FiiO %s Verified" % (self.vstate.get("fwname") or "V2.73")) if fw_ok else ""
             gap = S(4)
             def widths():
                 return self.f_conn.measure("CONNECTED!"), (self.f_conn_sub.measure(sub) if sub else 0)
@@ -892,7 +967,7 @@ class App(tk.Tk):
         elif self.dl_active: why = "Downloading - wait for it to finish"
         elif ready: why = ""
         elif not up: why = "Waiting for the Disc in flash mode"
-        elif fwv == "unknown": why = "Select the official FiiO V2.57 firmware zip"
+        elif fwv == "unknown": why = "Select the official FiiO V2.73 (or V2.57) firmware zip"
         elif v["build"] is None or fwv is None: why = "Checking files..."
         elif not have: why = "Project build could not be verified"
         else: why = ""
@@ -1083,9 +1158,9 @@ class App(tk.Tk):
                     last = [-5]
                     def prog2(n):
                         pct = n * 100 // FW_SIZE
-                        if pct >= last[0] + 5: last[0] = pct; self.after(0, self.say, "Firmware: downloading from FiiO (about 101 MB)... %d%%\n" % pct)
+                        if pct >= last[0] + 5: last[0] = pct; self.after(0, self.say, "Firmware: downloading from FiiO (about 86 MB)... %d%%\n" % pct)
                     download_fw(FW_GUESS, prog2, self.dl_cancel); fwp = FW_GUESS
-                    self.after(0, self.say, "Firmware: downloaded and verified (official FiiO V2.57).\n")
+                    self.after(0, self.say, "Firmware: downloaded and verified (official FiiO V2.73).\n")
             self.after(0, self.prep_done, exe, fwp)
         except FwError as e: self.after(0, self.prep_fail, str(e))
         except Exception as e: self.after(0, self.prep_fail, str(e))
@@ -1103,6 +1178,9 @@ class App(tk.Tk):
         cli, fw = self.cli.get(), self.fw.get()
         if not (ui_ok() and key_ok() and fw_check(fw)):
             self.say("Flash blocked: build, key or firmware failed verification.\n"); self.verify_async(); return
+        bad = ensure_patched_cli(cli)
+        if bad:
+            self.say("Flash blocked: %s.\n" % bad); self.refresh(); return
         cmd = [cli, "install", "--firmware", fw, "--ui", UI, "--ota-key", KEY, "--variant", "public", "-y"]
         self.say("> " + " ".join(cmd) + "\n")
         self.flashing = True; self.state = "flashing"; self.t0 = time.time(); self.p_last = 0.0; self.rc = None
